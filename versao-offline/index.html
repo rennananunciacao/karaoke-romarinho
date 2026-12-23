@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaokê do Romarinho</title>
+<meta name="claude:search" content="Sistema de karaokê para bar: painel do apresentador com fila de cantores, regras de rodízio e limite por pessoa, catálogo de músicas e tela da TV com quem está cantando e os próximos. Cada pedido tem link do YouTube que abre em outra aba. Visual de palco com fundo vermelho escuro e letreiro amarelo. Também chamado de KJ, videokê ou gerenciador de fila de karaokê.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#4a0d1c;--panel:#5e1628;--line:#7a2438;--ink:#fff;--dim:#f3c7d2;--acc:#ffd23f;--pink:#ff7aa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Bungee,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:8px 14px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--pink)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.go{background:var(--acc);color:#2a0610;border-color:var(--acc)}
+input,select{min-height:44px;width:100%;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:#3a0915;color:var(--ink)}
+label{display:block;font-size:14px;color:var(--dim);margin:10px 0 4px}
+a{color:var(--acc)}
+.muted{color:var(--dim);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px max(16px,calc(50% - 620px)) 12px;border-bottom:3px solid var(--acc)}
+header h1{font-size:clamp(28px,5vw,46px);color:var(--acc)}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+nav button[aria-current=true]{border-color:var(--acc);color:var(--acc)}
+</style>
+<header>
+  <div><h1 id="barName">Karaokê do Romarinho</h1><div class="muted" id="nightInfo"></div></div>
+  <nav aria-label="Seções">
+    <button type="button" data-tab="fila" aria-current="true">Fila</button>
+    <button type="button" data-tab="catalogo">Catálogo</button>
+    <button type="button" data-tab="historico">Histórico</button>
+    <button type="button" data-tab="ajustes">Ajustes</button>
+    <button type="button" class="go" id="tvBtn">Tela da TV</button>
+  </nav>
+</header>
+
+<style>
+main{max-width:1272px;margin:0 auto;padding:20px 16px 48px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:16px;padding:18px}
+.stage{background:radial-gradient(ellipse at 50% 0%,#ffd23f55,transparent 70%),var(--panel);border:3px solid var(--acc)}
+.stage .big{font-size:clamp(30px,5vw,48px)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+#suggest{list-style:none;margin:4px 0 0;padding:0;max-height:220px;overflow:auto;border-radius:10px}
+#suggest li button{width:100%;text-align:left;border-radius:0;border-width:0 0 1px;min-height:44px}
+#msg{min-height:24px;margin-top:8px;color:var(--acc);font-weight:600}
+ol#queue{list-style:none;margin:0;padding:0}
+#queue li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#queue .n{font-family:Bungee,sans-serif;font-size:22px;color:var(--pink);text-align:center}
+#queue .acts{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+#queue .acts button{min-width:44px;padding:6px 10px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:#3a0915;color:var(--dim);margin-left:6px}
+.empty{color:var(--dim);padding:16px 0}
+</style>
+<main>
+<section id="tab-fila">
+  <div class="grid">
+    <div>
+      <div class="card stage" aria-live="polite">
+        <div class="muted">Cantando agora</div>
+        <div id="now"></div>
+      </div>
+      <form class="card" id="addForm" style="margin-top:20px" autocomplete="off">
+        <h2 style="font-size:24px">Novo pedido</h2>
+        <div class="two">
+          <div><label for="fSinger">Nome do cantor</label><input id="fSinger" required></div>
+          <div><label for="fTable">Mesa</label><input id="fTable" inputmode="numeric"></div>
+        </div>
+        <label for="fSong">Música (busque por código, título ou artista)</label>
+        <input id="fSong" required placeholder="Ex.: 1001 ou Evidências">
+        <ul id="suggest" aria-label="Sugestões do catálogo"></ul>
+        <label for="fYt">Link do YouTube (opcional)</label>
+        <input id="fYt" type="url" placeholder="https://www.youtube.com/watch?v=...">
+        <div class="row"><button type="submit" class="go">Colocar na fila</button><button type="button" id="undoBtn">Desfazer</button></div>
+        <div id="msg" role="status"></div>
+      </form>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2 style="font-size:24px">Fila <span id="qCount" class="tag"></span></h2>
+        <span class="muted" id="modeInfo"></span>
+      </div>
+      <ol id="queue"></ol>
+    </div>
+  </div>
+</section>
+
+<style>
+.list{width:100%;border-collapse:collapse}
+.list td,.list th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+.list th{color:var(--dim);font-size:14px;font-weight:600}
+textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,monospace;background:#3a0915;color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:10px}
+.scroll{overflow-x:auto}
+</style>
+<section id="tab-catalogo" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2 style="font-size:24px">Catálogo <span id="sCount" class="tag"></span></h2>
+      <label for="cSearch">Buscar</label><input id="cSearch" placeholder="Código, título ou artista">
+      <div class="scroll"><table class="list"><thead><tr><th>Cód.</th><th>Título</th><th>Artista</th><th></th></tr></thead><tbody id="cBody"></tbody></table></div>
+      <p class="muted" id="sampleNote">As músicas que vêm de início são só exemplos. Importe a sua lista ao lado.</p>
+    </div>
+    <div class="card">
+      <h2 style="font-size:24px">Adicionar música</h2>
+      <div class="two"><div><label for="nTitle">Título</label><input id="nTitle"></div><div><label for="nCode">Código</label><input id="nCode" inputmode="numeric"></div></div>
+      <label for="nArtist">Artista</label><input id="nArtist">
+      <label for="nYt">Link do YouTube (opcional)</label><input id="nYt" type="url">
+      <div class="row"><button type="button" class="go" id="addSong">Salvar música</button></div>
+      <h2 style="font-size:24px;margin-top:24px">Importar lista (CSV)</h2>
+      <p class="muted">Uma música por linha: código; título; artista; link do YouTube (opcional). Pode separar por ponto e vírgula ou vírgula. Exporte assim do Excel ou do Google Planilhas.</p>
+      <label for="csvFile">Arquivo .csv</label><input id="csvFile" type="file" accept=".csv,.txt,text/csv">
+      <label for="csvText">Ou cole aqui</label><textarea id="csvText" placeholder="1001; Evidências; Chitãozinho &amp; Xororó"></textarea>
+      <div class="row"><button type="button" class="go" id="csvAdd">Adicionar ao catálogo</button><button type="button" id="csvReplace">Substituir catálogo</button></div>
+      <div id="csvMsg" class="muted" role="status"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.bars div{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center;margin:6px 0}
+.bars span.b{display:block;height:28px;border-radius:6px;background:var(--pink);padding:2px 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#2a0610;font-weight:600}
+.stat{font-family:Bungee,sans-serif;font-size:40px;color:var(--acc)}
+</style>
+<section id="tab-historico" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2 style="font-size:24px">Esta noite</h2>
+      <div class="row" style="gap:28px"><div><div class="stat" id="stSung">0</div><div class="muted">músicas cantadas</div></div><div><div class="stat" id="stSingers">0</div><div class="muted">cantores diferentes</div></div><div><div class="stat" id="stSkip">0</div><div class="muted">pulados ou ausentes</div></div></div>
+      <h2 style="font-size:20px;margin-top:22px">Mais pedidas</h2><div class="bars" id="topSongs"></div>
+      <h2 style="font-size:20px;margin-top:22px">Quem mais cantou</h2><div class="bars" id="topSingers"></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:24px">Ordem da noite</h2>
+      <div class="scroll"><table class="list"><thead><tr><th>Hora</th><th>Cantor</th><th>Música</th><th>Status</th></tr></thead><tbody id="hBody"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-ajustes" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2 style="font-size:24px">Regras da fila</h2>
+      <label for="cMode">Modo da fila</label>
+      <select id="cMode"><option value="rodizio">Rodízio por cantor (cada um canta uma antes de alguém repetir)</option><option value="mesa">Rodízio por mesa</option><option value="chegada">Ordem de chegada</option></select>
+      <label for="cLimit">Máximo de músicas por cantor na fila</label><input id="cLimit" type="number" min="1" max="20">
+      <label for="cBack">Quem não aparece volta quantas posições</label><input id="cBack" type="number" min="1" max="20">
+      <p class="muted">Na segunda vez que a pessoa não aparece, o pedido sai da fila.</p>
+      <label><input id="cNoRep" type="checkbox" style="width:auto;min-height:auto;margin-right:8px">Não deixar a mesma música repetir na noite</label>
+    </div>
+    <div class="card">
+      <h2 style="font-size:24px">Bar e TV</h2>
+      <label for="cBar">Nome do bar</label><input id="cBar">
+      <label for="cTv">Recado na tela da TV</label><input id="cTv">
+      <div class="row"><button type="button" id="newNight">Começar nova noite</button></div>
+      <p class="muted">Nova noite limpa a fila e o histórico. O catálogo e as regras continuam.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+#tv{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% -10%,#ffd23f66,transparent 60%),var(--bg);padding:4vh 5vw;display:flex;flex-direction:column;gap:3vh;overflow:auto}
+#tv[hidden]{display:none}
+#tv .label{font-family:Bungee,sans-serif;color:var(--pink);font-size:clamp(18px,2.6vw,34px)}
+#tv .singer{font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(40px,8vw,120px);line-height:1}
+#tv .song{font-size:clamp(22px,3.4vw,52px);font-weight:800}
+#tv ol{margin:0;padding:0;list-style:none;font-size:clamp(20px,2.6vw,40px)}
+#tv ol li{padding:.3em 0;border-bottom:2px solid var(--line)}
+#tv ol b{color:var(--acc);font-family:Bungee,sans-serif;margin-right:.6em}
+#tv .foot{margin-top:auto;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;font-size:clamp(18px,2.2vw,32px)}
+#tv .ctl{display:flex;gap:8px;flex-wrap:wrap}
+dialog{background:var(--panel);color:var(--ink);border:3px solid var(--acc);border-radius:16px;max-width:420px}
+dialog::backdrop{background:#000a}
+</style>
+<section id="tv" hidden aria-label="Tela da TV">
+  <div><div class="label">Cantando agora</div><div class="singer" id="tvSinger"></div><div class="song" id="tvSong"></div></div>
+  <div><div class="label">Próximos</div><ol id="tvNext"></ol></div>
+  <div class="foot"><div id="tvMsg"></div><div class="ctl"><button type="button" id="tvFull">Tela cheia</button><button type="button" id="tvWin">Abrir em outra janela</button><button type="button" id="tvExit">Voltar ao painel</button></div></div>
+</section>
+
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" class="go" id="dlgYes">Confirmar</button><button type="button" id="dlgNo">Cancelar</button></div></dialog>
+
+<script>
+{
+const KEY = 'karaoke-bar-v1';
+const SAMPLE = [
+  [1001,'Evidências','Chitãozinho & Xororó'],[1002,'Garçom','Reginaldo Rossi'],[1003,'Exagerado','Cazuza'],
+  [1004,'Sozinho','Caetano Veloso'],[1005,'Tempo Perdido','Legião Urbana'],[1006,'Fico Assim Sem Você','Adriana Calcanhotto'],
+  [1007,'Mesa de Bar','Alcione e Gonzaguinha'],[1008,'Ainda Bem','Marisa Monte'],[1009,'Deixa a Vida Me Levar','Zeca Pagodinho'],
+  [1010,'Pais e Filhos','Legião Urbana'],[1011,'Anunciação','Alceu Valença'],[1012,'Velha Infância','Tribalistas']
+].map(([code,title,artist])=>({id:'s'+code,code:String(code),title,artist,yt:''}));
+const fresh = () => ({songs:SAMPLE, sample:true, queue:[], current:null, history:[], seq:1, night:new Date().toLocaleDateString('pt-BR'),
+  cfg:{mode:'rodizio',limit:2,back:2,norepeat:true,bar:'Karaokê do Romarinho',tv:'Peça sua música no balcão'}});
+let S, undo = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const time = t => new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const safeUrl = u => /^https?:\/\//i.test(u||'') ? u : '';
+const ytOf = p => safeUrl(p.yt) || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(p.title + ' ' + (p.artist||'') + ' karaoke');
+
+function load(){
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.cfg) { if (d.cfg.bar === 'Karaokê do bar') d.cfg.bar = 'Karaokê do Romarinho'; return Object.assign(fresh(), d); } } catch(e){}
+  return null;
+}
+let bc = null; try { bc = new BroadcastChannel(KEY); bc.onmessage = () => { const d = load(); if (d) { S = d; render(); } }; } catch(e){}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+  try { bc && bc.postMessage(1); } catch(e){}
+  render();
+}
+function snap(){ undo.push(JSON.stringify(S)); if (undo.length > 30) undo.shift(); }
+function say(t){ $('msg').textContent = t; }
+
+// ---- fila ----
+const who = p => S.cfg.mode === 'mesa' && p.table ? 'mesa:' + norm(p.table) : norm(p.singer);
+function insertFair(p){
+  if (S.cfg.mode === 'chegada') { S.queue.push(p); return; }
+  const seen = {}; const rounds = S.queue.map(q => { const k = who(q); seen[k] = (seen[k]||0); return seen[k]++; });
+  const r = seen[who(p)] || 0; let at = -1;
+  rounds.forEach((x,i) => { if (x <= r) at = i; });
+  S.queue.splice(at + 1, 0, p);
+}
+function addRequest(e){
+  e.preventDefault();
+  const singer = $('fSinger').value.trim(), table = $('fTable').value.trim(), text = $('fSong').value.trim();
+  if (!singer || !text) return say('Preencha o nome e a música.');
+  const song = picked && norm(picked.title) === norm(text.replace(/\s+–.*$/,'')) ? picked : (S.songs.find(s => s.code === text) || null);
+  const p = {id:'p'+(S.seq++), singer, table, title: song ? song.title : text, artist: song ? song.artist : '', code: song ? song.code : '',
+    yt: safeUrl($('fYt').value.trim()) || (song ? song.yt : ''), t: Date.now(), absent:0};
+  const mine = S.queue.concat(S.current ? [S.current] : []).filter(q => norm(q.singer) === norm(singer)).length;
+  if (mine >= S.cfg.limit) return say(singer + ' já tem ' + mine + ' música(s) na fila. O limite é ' + S.cfg.limit + '.');
+  if (S.cfg.norepeat) {
+    const all = S.queue.concat(S.history.filter(h => h.status === 'cantou'), S.current ? [S.current] : []);
+    if (all.some(q => norm(q.title) === norm(p.title) && norm(q.artist) === norm(p.artist))) return say('"' + p.title + '" já foi pedida esta noite.');
+  }
+  snap(); insertFair(p);
+  say(singer + ' entrou na fila em ' + (S.queue.indexOf(p) + 1) + 'º lugar.');
+  $('addForm').reset(); picked = null; $('suggest').innerHTML = ''; save(); $('fSinger').focus();
+}
+function finish(status){
+  if (!S.current) return;
+  S.history.push(Object.assign({}, S.current, {status, at: Date.now()})); S.current = null;
+}
+const act = {
+  next(){ snap(); finish('cantou'); S.current = S.queue.shift() || null; save(); },
+  done(){ snap(); finish('cantou'); save(); },
+  skip(){ snap(); finish('pulou'); save(); },
+  up(id){ const i = S.queue.findIndex(q=>q.id===id); if (i>0){ snap(); S.queue.splice(i-1,0,S.queue.splice(i,1)[0]); save(); } },
+  down(id){ const i = S.queue.findIndex(q=>q.id===id); if (i>-1 && i<S.queue.length-1){ snap(); S.queue.splice(i+1,0,S.queue.splice(i,1)[0]); save(); } },
+  call(id){ const i = S.queue.findIndex(q=>q.id===id); if (i>-1){ snap(); finish('cantou'); S.current = S.queue.splice(i,1)[0]; save(); } },
+  absent(id){
+    const i = S.queue.findIndex(q=>q.id===id); if (i<0) return; snap();
+    const p = S.queue.splice(i,1)[0]; p.absent++;
+    if (p.absent > 1) S.history.push(Object.assign(p,{status:'ausente',at:Date.now()}));
+    else S.queue.splice(Math.min(i + S.cfg.back, S.queue.length), 0, p);
+    save();
+  },
+  absentNow(){ if (!S.current) return; snap(); const p = S.current; S.current = null; p.absent++;
+    if (p.absent > 1) S.history.push(Object.assign(p,{status:'ausente',at:Date.now()})); else S.queue.splice(Math.min(S.cfg.back - 1, S.queue.length), 0, p);
+    S.current = S.queue.shift() || null; save(); },
+  del(id){ snap(); S.queue = S.queue.filter(q=>q.id!==id); save(); }
+};
+
+// ---- render ----
+function render(){
+  const c = S.current;
+  $('barName').textContent = S.cfg.bar; document.title = S.cfg.bar;
+  $('nightInfo').textContent = 'Noite de ' + S.night;
+  $('now').innerHTML = c
+    ? `<div class="big">${esc(c.singer)}</div><div style="font-size:22px;font-weight:800;margin-top:6px">${esc(c.title)}${c.artist?' – '+esc(c.artist):''}</div>
+       <div class="muted">${c.table?'Mesa '+esc(c.table)+' · ':''}${c.code?'Cód. '+esc(c.code):''}</div>
+       <div class="row"><a href="${esc(ytOf(c))}" target="_blank" rel="noopener"><button type="button" class="go" tabindex="-1">Abrir no YouTube</button></a>
+       <button type="button" data-a="next">Concluir e chamar próximo</button><button type="button" data-a="skip">Pular</button><button type="button" data-a="absentNow">Não apareceu</button></div>`
+    : `<div class="big" style="color:var(--dim)">Palco livre</div><div class="row"><button type="button" class="go" data-a="next" ${S.queue.length?'':'disabled'}>Chamar o primeiro da fila</button></div>`;
+  $('qCount').textContent = S.queue.length + (S.queue.length === 1 ? ' pedido' : ' pedidos');
+  $('modeInfo').textContent = {rodizio:'Rodízio por cantor',mesa:'Rodízio por mesa',chegada:'Ordem de chegada'}[S.cfg.mode] + ' · até ' + S.cfg.limit + ' por cantor';
+  $('queue').innerHTML = S.queue.length ? S.queue.map((q,i)=>`<li>
+      <div class="n">${i+1}</div>
+      <div><b>${esc(q.singer)}</b>${q.table?`<span class="tag">Mesa ${esc(q.table)}</span>`:''}${q.absent?'<span class="tag">não apareceu 1x</span>':''}
+        <div class="muted">${esc(q.title)}${q.artist?' – '+esc(q.artist):''} · <a href="${esc(ytOf(q))}" target="_blank" rel="noopener">${q.yt?'vídeo':'buscar no YouTube'}</a></div></div>
+      <div class="acts"><button type="button" data-a="up" data-id="${q.id}" aria-label="Subir">▲</button><button type="button" data-a="down" data-id="${q.id}" aria-label="Descer">▼</button>
+        <button type="button" data-a="call" data-id="${q.id}">Chamar</button><button type="button" data-a="absent" data-id="${q.id}">Ausente</button><button type="button" data-a="del" data-id="${q.id}" aria-label="Remover">✕</button></div></li>`).join('')
+    : '<li class="empty">Fila vazia. Os pedidos aparecem aqui.</li>';
+  // TV
+  $('tvSinger').textContent = c ? c.singer : 'Palco livre';
+  $('tvSong').textContent = c ? c.title + (c.artist ? ' – ' + c.artist : '') : 'Quem vai abrir a noite?';
+  $('tvNext').innerHTML = S.queue.slice(0,5).map((q,i)=>`<li><b>${i+1}</b>${esc(q.singer)} <span style="color:var(--dim)">· ${esc(q.title)}</span></li>`).join('') || '<li style="color:var(--dim)">Ninguém na fila ainda</li>';
+  $('tvMsg').textContent = S.cfg.tv;
+  renderCatalog(); renderHistory(); renderCfg();
+}
+function renderCatalog(){
+  const q = norm($('cSearch').value);
+  const list = S.songs.filter(s => !q || norm(s.code+' '+s.title+' '+s.artist).includes(q));
+  $('sCount').textContent = S.songs.length + ' músicas';
+  $('sampleNote').hidden = !S.sample;
+  $('cBody').innerHTML = list.slice(0,200).map(s=>`<tr><td>${esc(s.code)}</td><td>${esc(s.title)}</td><td>${esc(s.artist)}</td><td><button type="button" data-a="pick" data-id="${esc(s.id)}">Pedir</button></td></tr>`).join('')
+    + (list.length > 200 ? `<tr><td colspan="4" class="muted">Mostrando 200 de ${list.length}. Refine a busca.</td></tr>` : '');
+}
+function bars(el, counts){
+  const top = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5), max = top.length ? top[0][1] : 1;
+  el.innerHTML = top.map(([k,v])=>`<div><span class="b" style="width:${Math.max(18,v/max*100)}%">${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="muted">Ainda ninguém cantou.</p>';
+}
+function renderHistory(){
+  const sung = S.history.filter(h=>h.status==='cantou'), sc = {}, pc = {};
+  sung.forEach(h => { sc[h.title] = (sc[h.title]||0)+1; pc[h.singer] = (pc[h.singer]||0)+1; });
+  $('stSung').textContent = sung.length; $('stSingers').textContent = Object.keys(pc).length; $('stSkip').textContent = S.history.length - sung.length;
+  bars($('topSongs'), sc); bars($('topSingers'), pc);
+  $('hBody').innerHTML = S.history.slice().reverse().map(h=>`<tr><td>${time(h.at)}</td><td>${esc(h.singer)}</td><td>${esc(h.title)}</td><td>${esc(h.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada ainda.</td></tr>';
+}
+function renderCfg(){
+  const set = (id,v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set('cMode',S.cfg.mode); set('cLimit',S.cfg.limit); set('cBack',S.cfg.back); set('cBar',S.cfg.bar); set('cTv',S.cfg.tv);
+  $('cNoRep').checked = S.cfg.norepeat;
+}
+
+// ---- sugestões ----
+let picked = null;
+function suggest(){
+  const q = norm($('fSong').value); picked = null;
+  if (q.length < 1) { $('suggest').innerHTML = ''; return; }
+  const list = S.songs.filter(s => norm(s.code+' '+s.title+' '+s.artist).includes(q)).slice(0,8);
+  $('suggest').innerHTML = list.map(s=>`<li><button type="button" data-a="pick" data-id="${esc(s.id)}"><b>${esc(s.code)}</b> ${esc(s.title)} <span class="muted">– ${esc(s.artist)}</span></button></li>`).join('');
+}
+function pick(id){
+  const s = S.songs.find(x=>x.id===id); if (!s) return;
+  picked = s; $('fSong').value = s.title; $('suggest').innerHTML = ''; if (s.yt) $('fYt').value = s.yt;
+  showTab('fila'); ($('fSinger').value ? $('fTable') : $('fSinger')).focus();
+}
+
+// ---- catálogo ----
+function parseCsv(text){
+  return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+    const parts = l.split(l.includes(';') ? ';' : ',').map(x=>x.trim().replace(/^"|"$/g,''));
+    return parts;
+  }).filter(p => p.length >= 2 && !/^c[oó]d/i.test(p[0])).map((p,i)=>({id:'c'+Date.now().toString(36)+i, code:p[0], title:p[1], artist:p[2]||'', yt:safeUrl(p[3]||'')}));
+}
+async function importCsv(replace){
+  let text = $('csvText').value;
+  const f = $('csvFile').files[0]; if (f) text = await f.text();
+  const songs = parseCsv(text);
+  if (!songs.length) { $('csvMsg').textContent = 'Não encontrei músicas. Confira o formato: código; título; artista.'; return; }
+  snap();
+  if (replace || S.sample) { S.songs = songs; S.sample = false; }
+  else { const codes = new Set(songs.map(s=>s.code)); S.songs = S.songs.filter(s=>!codes.has(s.code)).concat(songs); }
+  $('csvMsg').textContent = songs.length + ' músicas importadas.'; $('csvText').value = ''; $('csvFile').value = ''; save();
+}
+
+// ---- abas, TV, diálogo ----
+function showTab(t){
+  ['fila','catalogo','historico','ajustes'].forEach(x => { $('tab-'+x).hidden = x !== t; });
+  document.querySelectorAll('nav [data-tab]').forEach(b => b.setAttribute('aria-current', b.dataset.tab === t));
+}
+function tv(on){ $('tv').hidden = !on; if (on) { try { history.replaceState(null,'','#tv'); } catch(e){} } else if (location.hash === '#tv') { try { history.replaceState(null,'',location.pathname); } catch(e){} } }
+function ask(text, fn){
+  const d = $('dlg'); $('dlgText').textContent = text;
+  $('dlgYes').onclick = () => { d.close(); fn(); }; $('dlgNo').onclick = () => d.close();
+  try { d.showModal(); } catch(e) { d.setAttribute('open',''); }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'pick') return pick(b.dataset.id);
+  act[b.dataset.a] && act[b.dataset.a](b.dataset.id);
+});
+document.querySelectorAll('nav [data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$('addForm').addEventListener('submit', addRequest);
+$('fSong').addEventListener('input', suggest);
+$('cSearch').addEventListener('input', renderCatalog);
+$('undoBtn').addEventListener('click', () => { const u = undo.pop(); if (!u) return say('Nada para desfazer.'); S = JSON.parse(u); save(); say('Última ação desfeita.'); });
+$('addSong').addEventListener('click', () => {
+  const title = $('nTitle').value.trim(); if (!title) return;
+  snap(); if (S.sample) { S.songs = []; S.sample = false; }
+  const code = $('nCode').value.trim() || String(1000 + S.songs.length + 1);
+  S.songs.push({id:'n'+Date.now().toString(36), code, title, artist:$('nArtist').value.trim(), yt:safeUrl($('nYt').value.trim())});
+  ['nTitle','nCode','nArtist','nYt'].forEach(i => $(i).value = ''); save();
+});
+$('csvAdd').addEventListener('click', () => importCsv(false));
+$('csvReplace').addEventListener('click', () => ask('Substituir todo o catálogo pela lista nova?', () => importCsv(true)));
+$('cMode').addEventListener('change', e => { S.cfg.mode = e.target.value; save(); });
+$('cLimit').addEventListener('change', e => { S.cfg.limit = Math.max(1, +e.target.value || 1); save(); });
+$('cBack').addEventListener('change', e => { S.cfg.back = Math.max(1, +e.target.value || 1); save(); });
+$('cNoRep').addEventListener('change', e => { S.cfg.norepeat = e.target.checked; save(); });
+$('cBar').addEventListener('change', e => { S.cfg.bar = e.target.value.trim() || 'Karaokê do Romarinho'; save(); });
+$('cTv').addEventListener('change', e => { S.cfg.tv = e.target.value.trim(); save(); });
+$('newNight').addEventListener('click', () => ask('Começar uma nova noite? A fila e o histórico de hoje serão apagados.', () => {
+  snap(); S.queue = []; S.current = null; S.history = []; S.night = new Date().toLocaleDateString('pt-BR'); save();
+}));
+$('tvBtn').addEventListener('click', () => tv(true));
+$('tvExit').addEventListener('click', () => { tv(false); try { document.fullscreenElement && document.exitFullscreen(); } catch(e){} });
+$('tvFull').addEventListener('click', () => { try { const p = $('tv').requestFullscreen(); p && p.catch(()=>{}); } catch(e){} });
+$('tvWin').addEventListener('click', () => {
+  let w = null; try { w = window.open(location.href.split('#')[0] + '#tv', 'karaoke-tv'); } catch(e){}
+  if (!w) $('tvMsg').textContent = 'Seu navegador bloqueou a janela nova. Abra este mesmo endereço em outra janela e coloque #tv no final.';
+});
+addEventListener('storage', e => { if (e.key === KEY) { const d = load(); if (d) { S = d; render(); } } });
+addEventListener('hashchange', () => tv(location.hash === '#tv'));
+
+const start = d => { S = (d && d.cfg) ? Object.assign(fresh(), d) : (load() || fresh()); render(); tv(location.hash === '#tv'); };
+window.claude?.hot?.snapshot?.(() => S);
+window.claude?.hot?.ready ? window.claude.hot.ready(d => start(d && d.cfg ? d : null)) : start(null);
+}
+</script>
+</body>
+</html>

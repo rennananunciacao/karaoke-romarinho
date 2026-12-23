@@ -1,0 +1,17 @@
+{
+  "name": "karaoke-romarinho",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de fila de karaokê para bar: painel, pedido pelo celular, TV com player do YouTube. Supabase no plano gratuito.",
+  "scripts": {
+    "serve": "node tests/serve.mjs",
+    "test:db": "node tests/db.test.mjs",
+    "test:e2e": "node tests/e2e.test.mjs",
+    "test": "node tests/db.test.mjs && node tests/e2e.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "playwright": "^1.66.1",
+    "qrcode-generator": "1.4.4"
+  }
+}

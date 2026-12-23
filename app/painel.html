@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel · Karaokê do Romarinho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+nav{display:flex;flex-wrap:wrap;gap:8px}
+nav button[aria-current=true]{border-color:var(--acc);color:var(--acc)}
+ol#queue{list-style:none;margin:0;padding:0}
+#queue li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#queue li.empty{display:block}
+#queue .n{font-family:Bungee,sans-serif;font-size:22px;color:var(--pink);text-align:center}
+#queue .acts{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+#queue .acts button{min-width:44px;padding:6px 10px}
+.switch{display:flex;align-items:center;gap:10px;font-weight:600}
+.switch input{width:auto;min-height:auto;transform:scale(1.4)}
+.bars div{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center;margin:6px 0}
+.bars span.b{display:block;height:28px;border-radius:6px;background:var(--pink);padding:2px 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#2a0610;font-weight:600}
+.stat{font-family:Bungee,sans-serif;font-size:40px;color:var(--acc)}
+#qrGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-top:16px}
+.qrcard{background:#fff;color:#2a0610;border-radius:14px;padding:14px;text-align:center;break-inside:avoid}
+.qrcard svg{width:100%;height:auto;display:block}
+.qrcard b{font-family:Bungee,sans-serif;font-size:22px;display:block}
+.timer{margin-top:10px;font-family:Bungee,sans-serif;font-size:22px;color:var(--acc)}
+.timer.over{display:inline-block;background:var(--acc);color:#2a0610;padding:2px 10px;border-radius:8px}
+.hours{display:flex;align-items:flex-end;gap:4px;height:180px;margin-top:10px}
+.hours div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12px;color:var(--dim)}
+.hours span.v{width:100%;background:var(--pink);border-radius:4px 4px 0 0;min-height:2px}
+.hours b{font-size:12px;color:var(--ink)}
+.tag.hot{background:var(--acc);color:#2a0610}
+.plist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.plist{list-style:none;margin:0;padding:0}
+.vlist{list-style:none;margin:10px 0;padding:0;max-height:50vh;overflow:auto}
+.vlist button{width:100%;display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;text-align:left;align-items:center;margin-bottom:6px}
+.vlist img{width:96px;height:54px;object-fit:cover;border-radius:6px;background:#000}
+#vdlg{max-width:560px;width:calc(100% - 32px)}
+dialog{background:var(--panel);color:var(--ink);border:3px solid var(--acc);border-radius:16px;max-width:420px}
+dialog::backdrop{background:#000a}
+@media print{
+  body{background:#fff}
+  header,nav,main>section:not(#tab-qr),#tab-qr .card>*:not(#qrGrid){display:none!important}
+  #tab-qr{display:block!important}#tab-qr .card{background:#fff;padding:0}
+  #qrGrid{grid-template-columns:repeat(3,1fr)}
+  .qrcard{border:2px solid #2a0610}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><h1 id="barName">Karaokê do Romarinho</h1><div class="muted" id="nightInfo"></div></div>
+  <nav aria-label="Seções" id="nav" hidden>
+    <button type="button" data-tab="fila" aria-current="true">Fila</button>
+    <button type="button" data-tab="catalogo">Catálogo</button>
+    <button type="button" data-tab="historico">Histórico</button>
+    <button type="button" data-tab="relatorios">Relatórios</button>
+    <button type="button" data-tab="qr">QR das mesas</button>
+    <button type="button" data-tab="ajustes">Ajustes</button>
+    <a class="go" href="tv.html" target="_blank" rel="noopener">Tela da TV</a>
+  </nav>
+</header>
+
+<main id="app">
+<!-- Login -->
+<section id="login" hidden>
+  <form class="card" id="loginForm" style="max-width:420px;margin:20px auto">
+    <h2>Entrar no painel</h2>
+    <p class="muted">Use o e-mail e a senha do apresentador que você criou no Supabase.</p>
+    <label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="username" required>
+    <label for="lPass">Senha</label><input id="lPass" type="password" autocomplete="current-password" required>
+    <div class="row"><button type="submit" class="go">Entrar</button></div>
+    <div class="msg" id="loginMsg" role="status"></div>
+  </form>
+</section>
+
+<!-- Fila -->
+<section id="tab-fila" hidden>
+  <div class="grid">
+    <div>
+      <div class="card stage" aria-live="polite"><div class="muted">Cantando agora</div><div id="now"></div></div>
+      <div class="card" id="tvCard" style="margin-top:20px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="font-size:20px">TV</h2><span class="tag" id="tvConn">procurando a TV…</span></div>
+        <div id="tvNow" class="muted" style="margin-top:6px"></div>
+        <div class="row" id="tvCtl">
+          <button type="button" data-p="back">−10 s</button><button type="button" data-p="restart">Reiniciar</button>
+          <button type="button" data-p="pause">Pausar</button><button type="button" data-p="play">Tocar</button>
+          <button type="button" data-p="vdown" aria-label="Diminuir volume">Vol −</button><button type="button" data-p="vup" aria-label="Aumentar volume">Vol +</button>
+        </div>
+        <div id="cdBox"></div>
+      </div>
+      <form class="card" id="addForm" style="margin-top:20px" autocomplete="off">
+        <h2>Pedido no balcão</h2>
+        <div class="two">
+          <div><label for="fSinger">Nome do cantor</label><input id="fSinger" maxlength="40" required></div>
+          <div><label for="fMesa">Mesa</label><input id="fMesa" maxlength="10" inputmode="numeric"></div>
+        </div>
+        <label for="fSong">Música (código, título ou artista)</label>
+        <input id="fSong" maxlength="120" required>
+        <ul class="suggest" id="suggest" aria-label="Sugestões do catálogo"></ul>
+        <label for="fYt">Link do YouTube (opcional)</label><input id="fYt" type="url">
+        <div class="row"><button type="submit" class="go">Colocar na fila</button></div>
+        <div class="msg" id="msg" role="status"></div>
+      </form>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>Fila <span id="qCount" class="tag"></span></h2>
+        <label class="switch"><input type="checkbox" id="openSw"> Fila aberta para pedidos</label>
+      </div>
+      <div class="muted" id="modeInfo"></div><div class="muted" id="winInfo"></div>
+      <ol id="queue"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- Catálogo -->
+<section id="tab-catalogo" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2>Catálogo <span id="sCount" class="tag"></span></h2>
+      <label for="cSearch">Buscar</label><input id="cSearch" placeholder="Código, título ou artista">
+      <div class="scroll"><table class="list"><thead><tr><th>Cód.</th><th>Título</th><th>Artista</th><th></th></tr></thead><tbody id="cBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Adicionar música</h2>
+      <div class="two"><div><label for="nTitle">Título</label><input id="nTitle"></div><div><label for="nCode">Código</label><input id="nCode"></div></div>
+      <label for="nArtist">Artista</label><input id="nArtist">
+      <label for="nYt">Link do YouTube (opcional)</label><input id="nYt" type="url">
+      <div class="row"><button type="button" class="go" id="addSong">Salvar música</button></div>
+      <h2 style="margin-top:24px">Importar lista (CSV)</h2>
+      <p class="muted">Uma música por linha: código; título; artista; link do YouTube (opcional). Separe por ponto e vírgula ou vírgula.</p>
+      <label for="csvFile">Arquivo .csv</label><input id="csvFile" type="file" accept=".csv,.txt,text/csv">
+      <label for="csvText">Ou cole aqui</label><textarea id="csvText" placeholder="1001; Evidências; Chitãozinho &amp; Xororó"></textarea>
+      <div class="row"><button type="button" class="go" id="csvAdd">Adicionar ao catálogo</button><button type="button" id="csvReplace">Substituir catálogo</button></div>
+      <div class="msg" id="csvMsg" role="status"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Histórico -->
+<section id="tab-historico" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2>Esta noite</h2>
+      <div class="row" style="gap:28px"><div><div class="stat" id="stSung">0</div><div class="muted">músicas cantadas</div></div><div><div class="stat" id="stSingers">0</div><div class="muted">cantores diferentes</div></div><div><div class="stat" id="stSkip">0</div><div class="muted">pulados ou ausentes</div></div></div>
+      <h2 style="font-size:20px;margin-top:22px">Mais pedidas</h2><div class="bars" id="topSongs"></div>
+      <h2 style="font-size:20px;margin-top:22px">Quem mais cantou</h2><div class="bars" id="topSingers"></div>
+    </div>
+    <div class="card">
+      <h2>Ranking da noite</h2><p class="muted" id="rankInfo"></p><div class="bars" id="rankBars"></div>
+      <h2 style="margin-top:22px">Fura-fila: lançar nas comandas</h2>
+      <div class="scroll"><table class="list"><thead><tr><th>Comanda</th><th>Cantor</th><th>Valor</th></tr></thead><tbody id="furaBody"></tbody></table></div>
+      <p class="muted" id="furaTotal"></p>
+    </div>
+    <div class="card">
+      <h2>Ordem da noite</h2>
+      <div class="scroll"><table class="list"><thead><tr><th>Hora</th><th>Cantor</th><th>Música</th><th>Status</th></tr></thead><tbody id="hBody"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- Relatórios -->
+<section id="tab-relatorios" hidden>
+  <div class="card">
+    <h2>Relatórios</h2>
+    <div class="row">
+      <div><label for="rDe">De</label><input id="rDe" type="date"></div>
+      <div><label for="rAte">Até</label><input id="rAte" type="date"></div>
+      <button type="button" class="go" id="rGo" style="align-self:flex-end">Ver relatório</button>
+      <button type="button" id="rCopy" style="align-self:flex-end">Copiar dados (planilha)</button>
+    </div>
+    <div class="msg" id="rMsg" role="status"></div>
+    <div class="row" style="gap:28px" id="rStats"></div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="card"><h2 style="font-size:20px">Pedidos por hora</h2><div class="hours" id="rHours"></div><p class="muted">Hora em que o pedido foi feito. Mostra quando a casa mais canta.</p></div>
+    <div class="card"><h2 style="font-size:20px">Músicas cantadas por noite</h2><div class="bars" id="rNights"></div></div>
+    <div class="card"><h2 style="font-size:20px">Mais pedidas</h2><div class="bars" id="rSongs"></div></div>
+    <div class="card"><h2 style="font-size:20px">Quem mais cantou</h2><div class="bars" id="rSingers"></div></div>
+    <div class="card"><h2 style="font-size:20px">Mesas que mais pedem</h2><div class="bars" id="rMesas"></div></div>
+    <div class="card"><h2 style="font-size:20px">Melhores apresentações (nota da plateia)</h2><div class="bars" id="rBest"></div></div>
+  </div>
+</section>
+
+<!-- QR das mesas -->
+<section id="tab-qr" hidden>
+  <div class="card">
+    <h2>QR Codes das mesas</h2>
+    <p class="muted">Cada QR abre a página de pedido com o número da mesa já preenchido. Imprima, recorte e cole nas mesas.</p>
+    <div class="two">
+      <div><label for="qrUrl">Endereço da página de pedido</label><input id="qrUrl" type="url"></div>
+      <div><label for="qrN">Quantas mesas</label><input id="qrN" type="number" min="1" max="60" value="10"></div>
+    </div>
+    <div class="row"><button type="button" class="go" id="qrMake">Gerar QR Codes</button><button type="button" id="qrPrint">Imprimir</button></div>
+    <div id="qrGrid"></div>
+  </div>
+</section>
+
+<!-- Ajustes -->
+<section id="tab-ajustes" hidden>
+  <div class="grid">
+    <div class="card">
+      <h2>Regras da fila</h2>
+      <label for="cMode">Modo da fila</label>
+      <select id="cMode"><option value="rodizio">Rodízio por cantor (cada um canta uma antes de alguém repetir)</option><option value="mesa">Rodízio por mesa</option><option value="chegada">Ordem de chegada</option></select>
+      <label for="cLimit">Máximo de músicas por cantor na fila</label><input id="cLimit" type="number" min="1" max="20">
+      <label for="cBack">Quem não aparece volta quantas posições</label><input id="cBack" type="number" min="1" max="20">
+      <p class="muted">Na segunda vez que a pessoa não aparece, o pedido sai da fila.</p>
+      <label class="switch"><input id="cNoRep" type="checkbox"> Não deixar a mesma música repetir na noite</label>
+    </div>
+    <div class="card">
+      <h2>Bar e TV</h2>
+      <label for="cBar">Nome do bar</label><input id="cBar" maxlength="60">
+      <label for="cTv">Recado na tela da TV</label><input id="cTv" maxlength="120">
+      <div class="row"><button type="button" id="newNight">Começar nova noite</button><button type="button" id="logout">Sair do painel</button></div>
+      <p class="muted">Nova noite tira da tela a fila e o histórico de hoje. Tudo continua guardado no banco.</p>
+      <div class="msg" id="cfgMsg" role="status"></div>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="card">
+      <h2>Tempo e horário</h2>
+      <label for="cTempo">Tempo máximo por apresentação (minutos; 0 = sem limite)</label><input id="cTempo" type="number" min="0" max="60">
+      <p class="muted">Quando passa do tempo, o cronômetro do painel fica amarelo. Quem decide cortar é você.</p>
+      <label class="switch"><input id="cTempoTv" type="checkbox"> Mostrar o cronômetro na TV</label>
+      <div class="two" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <div><label for="cAbre">Pedidos abrem às</label><input id="cAbre" type="time"></div>
+        <div><label for="cFecha">Fecham às</label><input id="cFecha" type="time"></div>
+      </div>
+      <p class="muted">Pode passar da meia-noite (ex.: 20:00 às 02:00). Fora desse horário o celular não aceita pedidos; no balcão também não.</p>
+      <div class="row"><button type="button" id="cSemHorario">Tirar horário</button></div>
+    </div>
+    <div class="card">
+      <h2>Filtro de nomes</h2>
+      <p class="muted">Uma palavra ou nome por linha. Quem usar um deles no nome não consegue pedir. Vale também para títulos digitados fora do catálogo. Acentos e maiúsculas não importam, e palavras curtas só contam inteiras ("cu" não bloqueia "Cunha").</p>
+      <label for="cFiltro">Palavras e nomes bloqueados</label><textarea id="cFiltro" style="min-height:200px"></textarea>
+      <div class="row"><button type="button" class="go" id="cFiltroSave">Salvar filtro</button></div>
+      <div class="msg" id="filtroMsg" role="status"></div>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="card">
+      <h2>Votação e fura-fila</h2>
+      <label class="switch"><input id="cVoto" type="checkbox"> Plateia vota pelo celular (nota de 1 a 5)</label>
+      <label for="cRankMin">Votos mínimos para entrar no ranking</label><input id="cRankMin" type="number" min="1" max="100">
+      <label class="switch" style="margin-top:18px"><input id="cFura" type="checkbox"> Permitir fura-fila pago</label>
+      <div class="two" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <div><label for="cFuraPreco">Preço (R$)</label><input id="cFuraPreco" type="number" min="0" step="0.5" inputmode="decimal"></div>
+        <div><label for="cFuraPos">Entra na posição</label><input id="cFuraPos" type="number" min="1" max="20"></div>
+      </div>
+      <p class="muted">O cliente pede pelo celular com o número da comanda e você aprova na fila. Lance o valor na comanda pelo seu sistema do bar; a lista fica em Histórico.</p>
+    </div>
+    <div class="card">
+      <h2>Promoções na TV</h2>
+      <p class="muted">Aparecem no rodapé da TV e em tela cheia quando o palco está livre.</p>
+      <ul class="plist" id="promoList"></ul>
+      <label for="pTitulo">Título</label><input id="pTitulo" maxlength="60" placeholder="Ex.: Chopp em dobro até 22h">
+      <label for="pDetalhe">Detalhe (opcional)</label><input id="pDetalhe" maxlength="140" placeholder="Ex.: Só às quintas">
+      <div class="row"><button type="button" class="go" id="pAdd">Adicionar promoção</button></div>
+      <div class="msg" id="promoMsg" role="status"></div>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="card">
+      <h2>Player da TV</h2>
+      <label class="switch"><input id="cAuto" type="checkbox"> Quando o vídeo acaba, chamar o próximo sozinho</label>
+      <label for="cInt">Intervalo entre músicas (segundos, com contagem na TV)</label><input id="cInt" type="number" min="0" max="120">
+      <label class="switch" style="margin-top:14px"><input id="cOvl" type="checkbox"> Mostrar nome, próximos e QR por cima do vídeo</label>
+      <p class="muted" id="ytKeyInfo"></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<dialog id="vdlg">
+  <h2 style="font-size:22px">Escolher vídeo</h2>
+  <p id="vWho" class="muted"></p>
+  <label for="vQ">Buscar no YouTube</label>
+  <div class="row" style="margin-top:0;flex-wrap:nowrap"><input id="vQ"><button type="button" id="vSearch">Buscar</button></div>
+  <ul class="vlist" id="vList"></ul>
+  <label for="vLink">Ou cole o link do vídeo</label>
+  <div class="row" style="margin-top:0;flex-wrap:nowrap"><input id="vLink" type="url" placeholder="https://www.youtube.com/watch?v=..."><button type="button" class="go" id="vUse">Usar</button></div>
+  <div class="msg" id="vMsg" role="status"></div>
+  <div class="row"><a class="go" id="vOpen" href="#" target="_blank" rel="noopener" style="background:none;color:var(--acc)">Procurar no YouTube</a><button type="button" id="vClose">Fechar</button></div>
+</dialog>
+<dialog id="dlg"><p id="dlgText"></p><div id="dlgInBox" hidden><label for="dlgIn" id="dlgInLbl"></label><input id="dlgIn" maxlength="20"></div><div class="row"><button type="button" class="go" id="dlgYes">Confirmar</button><button type="button" id="dlgNo">Cancelar</button></div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const { sb, $, esc, norm, safeUrl, ytOf, time, today, songLine, errText, loadState, live, needSetup, searchSongs, qrSvg, pageUrl, hhmm, janela, dur, brl, nota, ranking, loadPromos, ytId, ytKey, searchYouTube, tvChannel } = K;
+let S = null, songs = [], picked = null, started = false, tab = 'fila', busy = false;
+const TABS = ['fila', 'catalogo', 'historico', 'relatorios', 'qr', 'ajustes'];
+const say = (t, id = 'msg') => { $(id).textContent = t; };
+const now = () => new Date().toISOString();
+
+// ---------- login ----------
+if (!needSetup($('app'))) {
+  sb.auth.getSession().then(({ data }) => data.session ? start() : showLogin());
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') showLogin(); else if (session && !started) start(); });
+}
+function showLogin() {
+  TABS.forEach(t => $('tab-' + t).hidden = true); $('nav').hidden = true; $('login').hidden = false;
+}
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); say('Entrando…', 'loginMsg');
+  const r = await sb.auth.signInWithPassword({ email: $('lEmail').value.trim(), password: $('lPass').value });
+  if (r.error) say(errText(r.error), 'loginMsg'); else { $('lPass').value = ''; say('', 'loginMsg'); start(); }
+});
+$('logout').addEventListener('click', () => sb.auth.signOut());
+
+async function start() {
+  $('login').hidden = true; $('nav').hidden = false; showTab(tab);
+  if (started) return; started = true;
+  $('qrUrl').value = pageUrl('pedido.html');
+  const ate = today(), d = new Date(ate + 'T12:00'); d.setDate(d.getDate() - 30);
+  $('rAte').value = ate; $('rDe').value = d.toISOString().slice(0, 10);
+  tvChannel().on('broadcast', { event: 'status' }, ({ payload }) => { tv = payload; tvSeen = Date.now(); onTv(); }).subscribe();
+  setInterval(renderTv, 2000);
+  $('ytKeyInfo').textContent = ytKey ? 'Busca automática de vídeos ligada (chave do YouTube no config.js).' : 'Sem chave do YouTube no config.js: cole o link do vídeo de cada pedido (botão 🎬). O LEIA-ME explica como pegar a chave grátis.';
+  await loadSongs(); await refresh(); loadFiltro(); loadPromoList(); live(refresh, 'painel'); setInterval(tick, 1000);
+}
+async function refresh() {
+  try { S = await loadState(); render(); } catch (e) { say(errText(e)); }
+}
+
+// ---------- ações da fila (gravam no banco; a tela atualiza pelo tempo real) ----------
+async function run(fn) {
+  if (busy) return; busy = true;
+  try { await fn(); } catch (e) { say(errText(e)); }
+  busy = false; refresh();
+}
+async function upd(id, fields) {
+  const r = await sb.from('pedidos').update(fields).eq('id', id);
+  if (r.error) throw r.error;
+}
+const finishCurrent = st => S.current ? upd(S.current.id, { status: st, done_at: now() }) : null;
+const between = (a, b) => a == null ? (b == null ? 1 : b - 1) : (b == null ? a + 1 : (a + b) / 2);
+const byId = id => S.queue.findIndex(q => q.id === +id);
+
+const act = {
+  next: () => run(async () => { await finishCurrent('cantou'); if (S.queue[0]) await upd(S.queue[0].id, { status: 'cantando' }); }),
+  done: () => run(() => finishCurrent('cantou')),
+  skip: () => run(() => finishCurrent('pulou')),
+  call: id => run(async () => { await finishCurrent('cantou'); await upd(+id, { status: 'cantando' }); }),
+  up: id => run(async () => {
+    const i = byId(id); if (i < 1) return; const a = S.queue[i], b = S.queue[i - 1];
+    await upd(a.id, { pos: b.pos }); await upd(b.id, { pos: a.pos });
+  }),
+  down: id => run(async () => {
+    const i = byId(id); if (i < 0 || i >= S.queue.length - 1) return; const a = S.queue[i], b = S.queue[i + 1];
+    await upd(a.id, { pos: b.pos }); await upd(b.id, { pos: a.pos });
+  }),
+  absent: id => run(async () => {
+    const i = byId(id); if (i < 0) return; const p = S.queue[i];
+    if (p.absent >= 1) return upd(p.id, { status: 'ausente', absent: p.absent + 1, done_at: now() });
+    const rest = S.queue.filter(q => q.id !== p.id), at = Math.min(i + S.cfg.volta, rest.length);
+    await upd(p.id, { absent: 1, pos: between(rest[at - 1]?.pos, rest[at]?.pos) });
+  }),
+  absentNow: () => run(async () => {
+    const p = S.current; if (!p) return;
+    const nextUp = S.queue[0];
+    if (nextUp) await upd(nextUp.id, { status: 'cantando' });
+    if (p.absent >= 1) return upd(p.id, { status: 'ausente', absent: p.absent + 1, done_at: now() });
+    const rest = S.queue.slice(1), at = Math.min(S.cfg.volta - 1, rest.length);
+    await upd(p.id, { status: 'fila', absent: 1, pos: between(rest[at - 1]?.pos, rest[at]?.pos) });
+  }),
+  del: id => ask('Tirar este pedido da fila?', () => run(() => upd(+id, { status: 'removido' }))),
+  // Fura-fila: aprova, pede a comanda se faltar e põe o pedido na posição escolhida
+  furaOk: id => {
+    const p = S.queue[byId(id)]; if (!p) return;
+    const go = comanda => run(async () => {
+      const rest = S.queue.filter(q => q.id !== p.id), k = Math.min(S.cfg.fura_posicao - 1, rest.length);
+      await upd(p.id, { fura_status: 'aprovado', fura_valor: S.cfg.fura_preco, comanda, pos: between(rest[k - 1]?.pos, rest[k]?.pos) });
+    });
+    if (p.comanda) ask('Aprovar fura-fila de ' + p.singer + ' por ' + brl(S.cfg.fura_preco) + ' na comanda ' + p.comanda + '?', () => go(p.comanda));
+    else ask('Fura-fila de ' + p.singer + ' por ' + brl(S.cfg.fura_preco) + '.', v => v ? go(v) : say('Informe a comanda para aprovar.'), 'Número da comanda');
+  },
+  furaNo: id => run(() => upd(+id, { fura_status: 'recusado' })),
+  video: id => openVideo(+id)
+};
+
+// Pedido feito no balcão usa as mesmas regras do celular
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('fSong').value.trim();
+  const song = picked && picked.title === title ? picked : (songs.find(s => s.code === title) || null);
+  const r = await sb.rpc('fazer_pedido', {
+    p_singer: $('fSinger').value.trim(), p_mesa: $('fMesa').value.trim(), p_title: song ? song.title : title,
+    p_artist: song ? song.artist : '', p_code: song ? song.code : '', p_yt: $('fYt').value.trim() || (song ? song.yt : '')
+  });
+  if (r.error) return say(errText(r.error));
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  say($('fSinger').value.trim() + ' entrou na fila em ' + row.posicao + 'º lugar.');
+  $('addForm').reset(); picked = null; $('suggest').innerHTML = ''; refresh(); $('fSinger').focus();
+});
+$('fSong').addEventListener('input', () => {
+  picked = null; const q = norm($('fSong').value);
+  const list = q ? songs.filter(s => norm(s.code + ' ' + s.title + ' ' + s.artist).includes(q)).slice(0, 8) : [];
+  $('suggest').innerHTML = list.map(s => `<li><button type="button" data-a="pick" data-id="${esc(s.code)}"><b>${esc(s.code)}</b> ${esc(s.title)} <span class="muted">– ${esc(s.artist)}</span></button></li>`).join('');
+});
+function pick(code) {
+  const s = songs.find(x => x.code === code); if (!s) return;
+  picked = s; $('fSong').value = s.title; $('suggest').innerHTML = ''; if (s.yt) $('fYt').value = s.yt;
+  showTab('fila'); ($('fSinger').value ? $('fMesa') : $('fSinger')).focus();
+}
+
+// ---------- tela ----------
+function render() {
+  const { cfg, queue, current: c, history } = S;
+  $('barName').textContent = cfg.bar; document.title = 'Painel · ' + cfg.bar;
+  $('nightInfo').textContent = 'Noite de ' + new Date(cfg.noite + 'T12:00').toLocaleDateString('pt-BR');
+  $('openSw').checked = cfg.fila_aberta;
+  $('now').innerHTML = c
+    ? `<div class="big">${esc(c.singer)}</div><div style="font-size:22px;font-weight:800;margin-top:6px">${esc(songLine(c))}</div>
+       <div class="muted">${[c.mesa ? 'Mesa ' + esc(c.mesa) : '', c.code ? 'Cód. ' + esc(c.code) : ''].filter(Boolean).join(' · ')}</div><div class="timer" id="timer"></div>${cfg.votacao_ativa ? `<div class="muted" style="margin-top:6px">${c.votos_n ? 'Plateia: ' + nota(c) + '★ com ' + c.votos_n + (c.votos_n === 1 ? ' voto' : ' votos') : 'Plateia: ainda sem votos'}</div>` : ''}
+       <div class="row"><a class="go" href="${esc(ytOf(c))}" target="_blank" rel="noopener">Abrir no YouTube</a>
+       <button type="button" data-a="video" data-id="${c.id}">${ytId(c.yt) ? 'Trocar vídeo' : 'Escolher vídeo'}</button><button type="button" data-a="next">Concluir e chamar próximo</button><button type="button" data-a="skip">Pular</button><button type="button" data-a="absentNow">Não apareceu</button></div>`
+    : `<div class="big" style="color:var(--dim)">Palco livre</div><div class="row"><button type="button" class="go" data-a="next" ${queue.length ? '' : 'disabled'}>Chamar o primeiro da fila</button></div>`;
+  $('qCount').textContent = queue.length + (queue.length === 1 ? ' pedido' : ' pedidos');
+  $('modeInfo').textContent = { rodizio: 'Rodízio por cantor', mesa: 'Rodízio por mesa', chegada: 'Ordem de chegada' }[cfg.mode] + ' · até ' + cfg.max_por_cantor + ' por cantor';
+  $('queue').innerHTML = queue.length ? queue.map((q, i) => `<li>
+      <div class="n">${i + 1}</div>
+      <div><b>${esc(q.singer)}</b>${q.mesa ? `<span class="tag">Mesa ${esc(q.mesa)}</span>` : ''}${q.absent ? '<span class="tag">não apareceu 1x</span>' : ''}<span class="tag">${ytId(q.yt) ? 'vídeo ✓' : 'sem vídeo'}</span>${q.fura_status === 'pendente' ? `<span class="tag hot">pede fura-fila · comanda ${esc(q.comanda)}</span>` : q.fura_status === 'aprovado' ? `<span class="tag">fura-fila · ${brl(q.fura_valor)}</span>` : ''}
+        <div class="muted">${esc(songLine(q))} · <a href="${esc(ytOf(q))}" target="_blank" rel="noopener">${q.yt ? 'vídeo' : 'buscar no YouTube'}</a></div></div>
+      <div class="acts"><button type="button" data-a="up" data-id="${q.id}" aria-label="Subir">▲</button><button type="button" data-a="down" data-id="${q.id}" aria-label="Descer">▼</button>
+        ${q.fura_status === 'pendente' ? `<button type="button" class="go" data-a="furaOk" data-id="${q.id}">Aprovar</button><button type="button" data-a="furaNo" data-id="${q.id}">Recusar</button>` : (S.cfg.fura_ativo && q.fura_status !== 'aprovado' ? `<button type="button" data-a="furaOk" data-id="${q.id}" aria-label="Fura-fila pago no balcão" title="Fura-fila pago no balcão">⚡</button>` : '')}<button type="button" data-a="video" data-id="${q.id}" aria-label="Escolher vídeo" title="Escolher vídeo">🎬</button><button type="button" data-a="call" data-id="${q.id}">Chamar</button><button type="button" data-a="absent" data-id="${q.id}">Ausente</button><button type="button" data-a="del" data-id="${q.id}" aria-label="Remover">✕</button></div></li>`).join('')
+    : '<li class="empty">Fila vazia. Os pedidos do celular aparecem aqui sozinhos.</li>';
+  const j = janela(cfg), a = hhmm(cfg.abre_as), f = hhmm(cfg.fecha_as);
+  $('winInfo').textContent = (a && f && a !== f ? 'Pedidos das ' + a + ' às ' + f + ' · ' : '') + (j.ok ? 'Recebendo pedidos agora' : 'Pedidos fechados agora');
+  renderHistory(history); renderExtras(); renderCfg(cfg); tick(); renderTv(); ensureVideos();
+  if (cd && (!c || c.id !== cd.pid)) cancelCd(true);
+}
+function renderExtras() {
+  const { cfg, rows } = S, rk = ranking(rows, cfg.ranking_min).slice(0, 10);
+  $('rankInfo').textContent = cfg.votacao_ativa ? 'Entra quem teve pelo menos ' + cfg.ranking_min + ' votos.' : 'A votação está desligada em Ajustes.';
+  $('rankBars').innerHTML = rk.map(p => `<div><span class="b" style="width:${Math.max(18, (p.votos_soma / p.votos_n) / 5 * 100)}%">${esc(p.singer)} · ${esc(p.title)}</span><b>${nota(p)}</b></div>`).join('') || '<p class="muted">Ninguém no ranking ainda.</p>';
+  const fura = rows.filter(p => p.fura_status === 'aprovado');
+  $('furaBody').innerHTML = fura.map(p => `<tr><td>${esc(p.comanda)}</td><td>${esc(p.singer)}</td><td>${brl(p.fura_valor)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhum fura-fila esta noite.</td></tr>';
+  $('furaTotal').textContent = fura.length ? 'Total: ' + brl(fura.reduce((t, p) => t + Number(p.fura_valor), 0)) : '';
+}
+// Cronômetro de quem está cantando
+function tick() {
+  const el = $('timer'), c = S && S.current; if (!el) return;
+  if (!c || !c.started_at) { el.textContent = ''; return; }
+  const sec = (Date.now() - new Date(c.started_at)) / 1000, max = S.cfg.tempo_max_min * 60, over = !!max && sec > max;
+  el.textContent = (over ? 'Passou do tempo · ' : '') + dur(sec) + (max ? ' de ' + dur(max) : '');
+  el.classList.toggle('over', over);
+}
+function bars(el, counts, n = 5, keepOrder = false) {
+  const top = (keepOrder ? Object.entries(counts) : Object.entries(counts).sort((a, b) => b[1] - a[1])).slice(0, n), max = top.length ? top[0][1] : 1;
+  el.innerHTML = top.map(([k, v]) => `<div><span class="b" style="${v ? `width:${Math.max(18, v / max * 100)}%` : 'background:none;color:var(--dim)'}">${esc(k)}</span><b>${v}</b></div>`).join('') || '<p class="muted">Ainda ninguém cantou.</p>';
+}
+function renderHistory(h) {
+  const sung = h.filter(x => x.status === 'cantou'), sc = {}, pc = {};
+  sung.forEach(x => { sc[x.title] = (sc[x.title] || 0) + 1; pc[x.singer] = (pc[x.singer] || 0) + 1; });
+  $('stSung').textContent = sung.length; $('stSingers').textContent = Object.keys(pc).length; $('stSkip').textContent = h.length - sung.length;
+  bars($('topSongs'), sc); bars($('topSingers'), pc);
+  $('hBody').innerHTML = h.slice().reverse().map(x => `<tr><td>${time(x.done_at)}</td><td>${esc(x.singer)}</td><td>${esc(x.title)}</td><td>${esc(x.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada ainda.</td></tr>';
+}
+function renderCfg(cfg) {
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set('cInt', cfg.intervalo_seg); $('cAuto').checked = cfg.auto_avancar; $('cOvl').checked = cfg.fila_sobre_video;
+  set('cRankMin', cfg.ranking_min); set('cFuraPreco', cfg.fura_preco); set('cFuraPos', cfg.fura_posicao); $('cVoto').checked = cfg.votacao_ativa; $('cFura').checked = cfg.fura_ativo;
+  set('cTempo', cfg.tempo_max_min); set('cAbre', hhmm(cfg.abre_as)); set('cFecha', hhmm(cfg.fecha_as)); $('cTempoTv').checked = cfg.mostrar_tempo_tv;
+  set('cMode', cfg.mode); set('cLimit', cfg.max_por_cantor); set('cBack', cfg.volta); set('cBar', cfg.bar); set('cTv', cfg.tv);
+  $('cNoRep').checked = cfg.sem_repetir;
+}
+
+// ---------- ajustes ----------
+async function saveCfg(fields) {
+  const r = await sb.from('config').update(fields).eq('id', 1);
+  say(r.error ? errText(r.error) : 'Salvo.', 'cfgMsg'); refresh();
+}
+$('openSw').addEventListener('change', e => saveCfg({ fila_aberta: e.target.checked }));
+$('cMode').addEventListener('change', e => saveCfg({ mode: e.target.value }));
+$('cLimit').addEventListener('change', e => saveCfg({ max_por_cantor: Math.min(20, Math.max(1, +e.target.value || 1)) }));
+$('cBack').addEventListener('change', e => saveCfg({ volta: Math.min(20, Math.max(1, +e.target.value || 1)) }));
+$('cNoRep').addEventListener('change', e => saveCfg({ sem_repetir: e.target.checked }));
+$('cBar').addEventListener('change', e => saveCfg({ bar: e.target.value.trim() || 'Karaokê do Romarinho' }));
+$('cTv').addEventListener('change', e => saveCfg({ tv: e.target.value.trim() }));
+$('cTempo').addEventListener('change', e => saveCfg({ tempo_max_min: Math.min(60, Math.max(0, +e.target.value || 0)) }));
+$('cTempoTv').addEventListener('change', e => saveCfg({ mostrar_tempo_tv: e.target.checked }));
+$('cAbre').addEventListener('change', e => saveCfg({ abre_as: e.target.value || null }));
+$('cFecha').addEventListener('change', e => saveCfg({ fecha_as: e.target.value || null }));
+$('cSemHorario').addEventListener('click', () => { $('cAbre').value = ''; $('cFecha').value = ''; saveCfg({ abre_as: null, fecha_as: null }); });
+
+$('cAuto').addEventListener('change', e => saveCfg({ auto_avancar: e.target.checked }));
+$('cInt').addEventListener('change', e => saveCfg({ intervalo_seg: Math.min(120, Math.max(0, +e.target.value || 0)) }));
+$('cOvl').addEventListener('change', e => saveCfg({ fila_sobre_video: e.target.checked }));
+$('cVoto').addEventListener('change', e => saveCfg({ votacao_ativa: e.target.checked }));
+$('cRankMin').addEventListener('change', e => saveCfg({ ranking_min: Math.min(100, Math.max(1, +e.target.value || 1)) }));
+$('cFura').addEventListener('change', e => saveCfg({ fura_ativo: e.target.checked }));
+$('cFuraPreco').addEventListener('change', e => saveCfg({ fura_preco: Math.max(0, Math.round((+String(e.target.value).replace(',', '.') || 0) * 100) / 100) }));
+$('cFuraPos').addEventListener('change', e => saveCfg({ fura_posicao: Math.min(20, Math.max(1, +e.target.value || 1)) }));
+
+// ---------- player da TV ----------
+let tv = null, tvSeen = 0, vol = 100, cd = null;
+const cands = {}, resolving = new Set(), ended = {}, erred = {}, tried = {}, blocked = new Set();
+const ytUrl = id => 'https://www.youtube.com/watch?v=' + id;
+const STATE = { '-1': 'carregando', 0: 'terminou', 1: 'tocando', 2: 'pausado', 3: 'carregando', 5: 'pronto' };
+
+// Manda um comando para a TV (a TV lê pela tabela player)
+async function cmd(c, arg = null) {
+  const r = await sb.from('player').update({ cmd: c, arg, seq: Date.now(), at: new Date().toISOString() }).eq('id', 1);
+  if (r.error) say(errText(r.error));
+}
+$('tvCtl').addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  const p = b.dataset.p;
+  if (p === 'vup' || p === 'vdown') { vol = Math.max(0, Math.min(100, vol + (p === 'vup' ? 10 : -10))); cmd('vol', vol); }
+  else cmd(p);
+});
+
+function renderTv() {
+  const on = Date.now() - tvSeen < 6000;
+  $('tvConn').textContent = !on ? 'TV desligada: abra a tela da TV' : tv.unlocked ? 'TV conectada' : 'TV conectada · clique em "Começar a noite" na TV';
+  $('tvConn').classList.toggle('hot', on && !tv.unlocked);
+  const c = S && S.current;
+  $('tvNow').textContent = !on ? '' : !tv.pedido_id ? (c && !ytId(c.yt) ? 'Sem vídeo para quem está cantando. Use "Escolher vídeo".' : 'Nenhum vídeo tocando.')
+    : (STATE[tv.state] || 'carregando') + (tv.d ? ' · ' + dur(tv.t) + ' de ' + dur(tv.d) : '') + (tv.title ? ' · ' + tv.title : '') + (tv.err ? ' · este vídeo não toca fora do YouTube' : '') + ' · volume ' + vol + '%';
+  $('cdBox').innerHTML = cd ? `<div class="row"><b>Próximo em ${cd.n} s</b><button type="button" id="cdCancel">Cancelar</button><button type="button" class="go" id="cdNow">Chamar agora</button></div>` : '';
+  if (cd) { $('cdCancel').onclick = () => cancelCd(true); $('cdNow').onclick = () => { const pid = cd.pid; cancelCd(false); autoNext(pid); }; }
+}
+
+// O que a TV contou: vídeo acabou ou não toca
+function onTv() {
+  renderTv();
+  const c = S && S.current; if (!c || !tv || tv.pedido_id !== c.id) return;
+  if (tv.err && !erred[c.id + ':' + tv.vid]) { erred[c.id + ':' + tv.vid] = 1; badVideo(c); }
+  if (tv.state === 0 && S.cfg.auto_avancar && !ended[c.id] && !cd) {
+    // Só aceita "acabou" se já passou o tempo do vídeo desde que a pessoa foi chamada
+    const since = (Date.now() - new Date(c.started_at || 0)) / 1000;
+    if (since >= Math.min(tv.d || 0, 600) - 20) { ended[c.id] = 1; startCd(c.id); }
+  }
+}
+function startCd(pid) {
+  if (!S.queue.length) { run(() => finishIf(pid)); return; }
+  const secs = S.cfg.intervalo_seg;
+  if (!secs) return autoNext(pid);
+  cmd('countdown', secs);
+  cd = { pid, n: secs }; renderTv();
+  cd.timer = setInterval(() => { if (!cd) return; cd.n--; renderTv(); if (cd.n <= 0) { const p = cd.pid; cancelCd(false); autoNext(p); } }, 1000);
+}
+function cancelCd(tellTv) { if (cd) clearInterval(cd.timer); cd = null; if (tellTv) cmd('stopcd'); renderTv(); }
+// Conclui só se a pessoa ainda estiver cantando (evita chamar dois de uma vez com dois painéis abertos)
+async function finishIf(pid) {
+  const r = await sb.from('pedidos').update({ status: 'cantou', done_at: now() }).eq('id', pid).eq('status', 'cantando').select('id');
+  if (r.error) throw r.error;
+  return !!(r.data && r.data.length);
+}
+function autoNext(pid) {
+  run(async () => {
+    if (!(await finishIf(pid))) return;
+    const st = await loadState();
+    if (!st.current && st.queue[0]) await upd(st.queue[0].id, { status: 'cantando' });
+  });
+}
+
+// Acha os vídeos de quem está cantando e dos próximos 3
+function ensureVideos() {
+  [S.current].concat(S.queue.slice(0, 3)).filter(Boolean).forEach(resolve);
+}
+async function resolve(p) {
+  if (ytId(p.yt) || resolving.has(p.id)) return;
+  resolving.add(p.id);
+  const song = p.code ? songs.find(s => s.code === p.code && ytId(s.yt)) : null;
+  if (song) return setVideo(p, ytId(song.yt), false);
+  if (!ytKey) return;
+  try {
+    const list = await searchYouTube(p.title + ' ' + (p.artist || '') + ' karaoke');
+    cands[p.id] = list;
+    const ok = list.find(v => !blocked.has(v.id));
+    if (ok) await setVideo(p, ok.id, true);
+  } catch (e) { say(errText(e)); }
+}
+async function setVideo(p, vid, cache) {
+  tried[p.id] = (tried[p.id] || []).concat(vid);
+  await upd(p.id, { yt: ytUrl(vid) });
+  if (cache && p.code) {
+    await sb.from('musicas').update({ yt: ytUrl(vid) }).eq('code', p.code).eq('yt', '');
+  }
+  refresh();
+}
+// Vídeo bloqueado fora do YouTube: tenta a próxima opção da busca
+async function badVideo(p) {
+  blocked.add(ytId(p.yt));
+  const next = (cands[p.id] || []).find(v => !(tried[p.id] || []).includes(v.id) && !blocked.has(v.id));
+  if (next) { say('O vídeo de ' + p.singer + ' não toca fora do YouTube. Tentando outro…'); return setVideo(p, next.id, false); }
+  say('O vídeo de ' + p.singer + ' não toca fora do YouTube. Escolha outro em "Trocar vídeo".');
+}
+
+// Janela para escolher ou colar o vídeo
+let vFor = null;
+function openVideo(id) {
+  const p = S.current && S.current.id === id ? S.current : S.queue.find(q => q.id === id); if (!p) return;
+  vFor = p;
+  $('vWho').textContent = p.singer + ' · ' + songLine(p);
+  $('vQ').value = p.title + ' ' + (p.artist || '') + ' karaoke';
+  $('vLink').value = ''; $('vMsg').textContent = '';
+  $('vOpen').href = ytOf(Object.assign({}, p, { yt: '' }));
+  $('vSearch').hidden = !ytKey;
+  drawCands(cands[p.id] || []);
+  try { $('vdlg').showModal(); } catch (e) { $('vdlg').setAttribute('open', ''); }
+  if (ytKey && !cands[p.id]) searchNow();
+}
+function drawCands(list) {
+  const cur = vFor ? ytId(vFor.yt) : '';
+  $('vList').innerHTML = list.map(v => `<li><button type="button" data-v="${esc(v.id)}" ${v.id === cur ? 'class="go"' : ''}><img alt="" src="${esc(v.thumb)}"><span><b>${esc(v.title)}</b><br><span class="muted">${esc(v.channel)}${v.id === cur ? ' · em uso' : ''}</span></span></button></li>`).join('')
+    || (ytKey ? '' : '<li class="muted">Sem chave do YouTube: cole o link abaixo.</li>');
+}
+async function searchNow() {
+  $('vMsg').textContent = 'Buscando…';
+  try { const list = await searchYouTube($('vQ').value); cands[vFor.id] = list; drawCands(list); $('vMsg').textContent = list.length ? '' : 'Nada encontrado.'; }
+  catch (e) { $('vMsg').textContent = errText(e); }
+}
+$('vSearch').addEventListener('click', searchNow);
+$('vList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-v]'); if (!b || !vFor) return;
+  await setVideo(vFor, b.dataset.v, true); $('vdlg').close();
+});
+$('vUse').addEventListener('click', async () => {
+  const id = ytId($('vLink').value.trim());
+  if (!id) { $('vMsg').textContent = 'Esse link não parece ser de um vídeo do YouTube.'; return; }
+  await setVideo(vFor, id, true); $('vdlg').close();
+});
+$('vClose').addEventListener('click', () => $('vdlg').close());
+
+// ---------- promoções ----------
+let promoAll = [];
+async function loadPromoList() {
+  promoAll = await loadPromos(true);
+  $('promoList').innerHTML = promoAll.map(p => `<li><div><b>${esc(p.titulo)}</b>${p.ativo ? '' : ' <span class="tag">pausada</span>'}<div class="muted">${esc(p.detalhe)}</div></div>
+    <div class="row" style="margin:0"><button type="button" data-promo="toggle" data-id="${p.id}">${p.ativo ? 'Pausar' : 'Ativar'}</button><button type="button" data-promo="del" data-id="${p.id}" aria-label="Apagar promoção">✕</button></div></li>`).join('') || '<li class="muted">Nenhuma promoção ainda.</li>';
+}
+$('pAdd').addEventListener('click', async () => {
+  const titulo = $('pTitulo').value.trim(); if (!titulo) return say('Escreva o título.', 'promoMsg');
+  const r = await sb.from('promos').insert({ titulo, detalhe: $('pDetalhe').value.trim(), ativo: true, ordem: promoAll.length });
+  if (r.error) return say(errText(r.error), 'promoMsg');
+  $('pTitulo').value = ''; $('pDetalhe').value = ''; say('Promoção adicionada.', 'promoMsg'); loadPromoList();
+});
+$('promoList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-promo]'); if (!b) return;
+  const p = promoAll.find(x => x.id === +b.dataset.id); if (!p) return;
+  const r = b.dataset.promo === 'del' ? await sb.from('promos').delete().eq('id', p.id) : await sb.from('promos').update({ ativo: !p.ativo }).eq('id', p.id);
+  say(r.error ? errText(r.error) : '', 'promoMsg'); loadPromoList();
+});
+
+// ---------- filtro de nomes ----------
+async function loadFiltro() {
+  const r = await sb.from('filtro').select('palavras').eq('id', 1).single();
+  if (r.error) return say(errText(r.error), 'filtroMsg');
+  $('cFiltro').value = (r.data.palavras || []).join('\n');
+}
+$('cFiltroSave').addEventListener('click', async () => {
+  const palavras = [...new Set($('cFiltro').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))].slice(0, 500);
+  const r = await sb.from('filtro').update({ palavras }).eq('id', 1);
+  say(r.error ? errText(r.error) : 'Filtro salvo com ' + palavras.length + ' itens.', 'filtroMsg');
+});
+
+// ---------- relatórios ----------
+let repRows = [];
+const spHour = t => parseInt(new Date(t).toLocaleString('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }), 10) % 24;
+const brDate = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+async function report() {
+  const de = $('rDe').value, ate = $('rAte').value;
+  if (!de || !ate) return say('Escolha as duas datas.', 'rMsg');
+  say('Carregando…', 'rMsg'); const rows = [];
+  for (let f = 0; ; f += 1000) {
+    const r = await sb.from('pedidos').select('noite,created_at,singer,mesa,title,artist,status,votos_n,votos_soma,fura_status,fura_valor')
+      .gte('noite', de).lte('noite', ate).neq('status', 'removido').order('id').range(f, f + 999);
+    if (r.error) return say(errText(r.error), 'rMsg');
+    rows.push(...r.data); if (r.data.length < 1000) break;
+  }
+  repRows = rows;
+  const sung = rows.filter(x => x.status === 'cantou'), nights = [...new Set(rows.map(x => x.noite))].sort();
+  const singers = new Set(sung.map(x => norm(x.singer)));
+  const stat = (v, l) => `<div><div class="stat">${v}</div><div class="muted">${l}</div></div>`;
+  $('rStats').innerHTML = stat(nights.length, 'noites com karaokê') + stat(rows.length, 'pedidos') + stat(sung.length, 'músicas cantadas')
+    + stat(singers.size, 'cantores diferentes') + stat(brl(rows.filter(x => x.fura_status === 'aprovado').reduce((t, x) => t + Number(x.fura_valor), 0)), 'em fura-fila') + stat(nights.length ? (sung.length / nights.length).toFixed(1).replace('.', ',') : '0', 'músicas por noite');
+  // Por hora, começando ao meio-dia para a madrugada ficar no fim
+  const h = Array(24).fill(0); rows.forEach(x => h[spHour(x.created_at)]++);
+  const order = [...Array(24).keys()].map(i => (i + 12) % 24), used = order.filter(i => h[i]);
+  const from = order.indexOf(used[0]), to = order.indexOf(used[used.length - 1]), max = Math.max(1, ...h);
+  $('rHours').innerHTML = used.length ? order.slice(from, to + 1).map(i => `<div><b>${h[i] || ''}</b><span class="v" style="height:${h[i] / max * 100}%"></span>${i}h</div>`).join('') : '<p class="muted">Sem pedidos nesse período.</p>';
+  const cnt = (list, key) => list.reduce((o, x) => { const k = key(x); if (k) o[k] = (o[k] || 0) + 1; return o; }, {});
+  const perNight = {}; nights.forEach(n => perNight[brDate(n)] = sung.filter(x => x.noite === n).length);
+  bars($('rNights'), perNight, 60, true);
+  bars($('rSongs'), cnt(sung, x => songLine(x)), 10);
+  bars($('rSingers'), cnt(sung, x => x.singer), 10);
+  bars($('rMesas'), cnt(rows, x => x.mesa ? 'Mesa ' + x.mesa : ''), 10);
+  const best = ranking(rows, S.cfg.ranking_min).slice(0, 10);
+  $('rBest').innerHTML = best.map(p => `<div><span class="b" style="width:${Math.max(18, (p.votos_soma / p.votos_n) / 5 * 100)}%">${esc(p.singer)} · ${esc(p.title)} · ${brDate(p.noite)}</span><b>${nota(p)}</b></div>`).join('') || '<p class="muted">Sem apresentações com votos suficientes.</p>';
+  say(rows.length ? '' : 'Nenhum pedido nesse período.', 'rMsg');
+}
+$('rGo').addEventListener('click', report);
+$('rCopy').addEventListener('click', async () => {
+  if (!repRows.length) return say('Gere o relatório primeiro.', 'rMsg');
+  const csv = ['noite;hora;cantor;mesa;musica;artista;status'].concat(repRows.map(x => [x.noite, new Date(x.created_at).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }), x.singer, x.mesa, x.title, x.artist, x.status].map(v => String(v ?? '').replace(/;/g, ',')).join(';'))).join('\n');
+  try { await navigator.clipboard.writeText(csv); say('Copiado. Cole numa planilha (Excel ou Google Planilhas).', 'rMsg'); } catch (e) { say('O navegador não deixou copiar.', 'rMsg'); }
+});
+
+$('newNight').addEventListener('click', () => ask('Começar uma nova noite? A fila e o histórico de hoje saem da tela.', () => run(async () => {
+  const r = await sb.from('pedidos').update({ status: 'removido' }).eq('noite', S.cfg.noite).in('status', ['fila', 'cantando']);
+  if (r.error) throw r.error;
+  if (S.cfg.noite === today()) {
+    const h = await sb.from('pedidos').update({ status: 'removido' }).eq('noite', S.cfg.noite).in('status', ['cantou', 'pulou', 'ausente']);
+    if (h.error) throw h.error;
+  } else {
+    const c = await sb.from('config').update({ noite: today() }).eq('id', 1);
+    if (c.error) throw c.error;
+  }
+})));
+
+// ---------- catálogo ----------
+async function loadSongs() {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const r = await sb.from('musicas').select('*').order('title').range(from, from + 999);
+    if (r.error) { say(errText(r.error), 'csvMsg'); break; }
+    all.push(...r.data); if (r.data.length < 1000) break;
+  }
+  songs = all; renderCatalog();
+}
+function renderCatalog() {
+  const q = norm($('cSearch').value);
+  const list = songs.filter(s => !q || norm(s.code + ' ' + s.title + ' ' + s.artist).includes(q));
+  $('sCount').textContent = songs.length + ' músicas';
+  $('cBody').innerHTML = list.slice(0, 200).map(s => `<tr><td>${esc(s.code)}</td><td>${esc(s.title)}</td><td>${esc(s.artist)}</td><td><button type="button" data-a="pick" data-id="${esc(s.code)}">Pedir</button></td></tr>`).join('')
+    + (list.length > 200 ? `<tr><td colspan="4" class="muted">Mostrando 200 de ${list.length}. Refine a busca.</td></tr>` : '')
+    + (songs.length ? '' : '<tr><td colspan="4" class="muted">Catálogo vazio. Importe sua lista ao lado.</td></tr>');
+}
+$('cSearch').addEventListener('input', renderCatalog);
+function parseCsv(text) {
+  const seen = new Set();
+  return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => l.split(l.includes(';') ? ';' : ',').map(x => x.trim().replace(/^"|"$/g, '')))
+    .filter(p => p.length >= 2 && p[0] && p[1] && !/^c[oó]d/i.test(p[0]))
+    .map(p => ({ code: p[0].slice(0, 20), title: p[1].slice(0, 120), artist: (p[2] || '').slice(0, 120), yt: safeUrl(p[3] || '') }))
+    .filter(s => !seen.has(s.code) && seen.add(s.code));
+}
+async function importCsv(replace) {
+  let text = $('csvText').value; const f = $('csvFile').files[0]; if (f) text = await f.text();
+  const list = parseCsv(text);
+  if (!list.length) return say('Não encontrei músicas. Confira o formato: código; título; artista.', 'csvMsg');
+  try {
+    if (replace) { const d = await sb.from('musicas').delete().neq('code', ''); if (d.error) throw d.error; }
+    for (let i = 0; i < list.length; i += 500) {
+      say('Importando ' + Math.min(i + 500, list.length) + ' de ' + list.length + '…', 'csvMsg');
+      const r = await sb.from('musicas').upsert(list.slice(i, i + 500), { onConflict: 'code' });
+      if (r.error) throw r.error;
+    }
+    say(list.length + ' músicas importadas.', 'csvMsg'); $('csvText').value = ''; $('csvFile').value = '';
+  } catch (e) { say(errText(e), 'csvMsg'); }
+  loadSongs();
+}
+$('csvAdd').addEventListener('click', () => importCsv(false));
+$('csvReplace').addEventListener('click', () => ask('Apagar o catálogo atual e usar só a lista nova?', () => importCsv(true)));
+$('addSong').addEventListener('click', async () => {
+  const title = $('nTitle').value.trim(); if (!title) return;
+  const code = $('nCode').value.trim() || String(Date.now()).slice(-6);
+  const r = await sb.from('musicas').upsert({ code, title, artist: $('nArtist').value.trim(), yt: safeUrl($('nYt').value.trim()) });
+  if (r.error) return say(errText(r.error), 'csvMsg');
+  ['nTitle', 'nCode', 'nArtist', 'nYt'].forEach(i => $(i).value = ''); say('Música salva.', 'csvMsg'); loadSongs();
+});
+
+// ---------- QR das mesas ----------
+$('qrMake').addEventListener('click', () => {
+  const base = $('qrUrl').value.trim(), n = Math.min(60, Math.max(1, +$('qrN').value || 1));
+  const bar = S ? S.cfg.bar : '';
+  $('qrGrid').innerHTML = Array.from({ length: n }, (_, i) => {
+    const u = new URL(base); u.searchParams.set('mesa', i + 1);
+    return `<div class="qrcard">${qrSvg(u.toString())}<b>Mesa ${i + 1}</b><div>Peça sua música · ${esc(bar)}</div></div>`;
+  }).join('');
+});
+$('qrPrint').addEventListener('click', () => { if (!$('qrGrid').innerHTML) $('qrMake').click(); window.print(); });
+
+// ---------- navegação e diálogos ----------
+function showTab(t) {
+  if (t === 'relatorios' && !repRows.length && started) setTimeout(report, 0);
+  tab = t; TABS.forEach(x => $('tab-' + x).hidden = x !== t);
+  document.querySelectorAll('nav [data-tab]').forEach(b => b.setAttribute('aria-current', b.dataset.tab === t));
+}
+document.querySelectorAll('nav [data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+function ask(text, fn, inputLabel) {
+  const d = $('dlg'); $('dlgText').textContent = text;
+  $('dlgInBox').hidden = !inputLabel; $('dlgInLbl').textContent = inputLabel || ''; $('dlgIn').value = '';
+  $('dlgYes').onclick = () => { d.close(); fn(inputLabel ? $('dlgIn').value.trim() : undefined); }; $('dlgNo').onclick = () => d.close();
+  try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'pick') return pick(b.dataset.id);
+  act[b.dataset.a] && act[b.dataset.a](b.dataset.id);
+});
+}
+</script>
+</body>
+</html>

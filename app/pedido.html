@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedir música · Karaokê do Romarinho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:560px}
+.mine{border:3px solid var(--pink)}
+.mine .big{font-size:30px;color:var(--acc)}
+ol.q{list-style:none;margin:0;padding:0}
+ol.q li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+ol.q .n{font-family:Bungee,sans-serif;color:var(--pink);font-size:20px;text-align:center}
+ol.q li.me{background:#ffd23f22;border-radius:8px}
+.stars{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px}
+.stars button{font-size:20px;padding:6px 0}
+.stars button[aria-pressed=true]{background:var(--acc);color:#2a0610;border-color:var(--acc)}
+.check{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600}
+.check input{width:auto;min-height:auto;transform:scale(1.4)}
+</style>
+</head>
+<body>
+<header class="top"><div><h1 id="barName">Karaokê do Romarinho</h1><div class="muted" id="mesaInfo"></div></div></header>
+<main id="app">
+  <div class="card stage" aria-live="polite"><div class="muted">Cantando agora</div><div id="now" class="big">…</div><div id="nowSong"></div></div>
+
+  <div id="voteBox"></div>
+
+  <div id="mineBox"></div>
+
+  <form class="card" id="form" style="margin-top:20px" autocomplete="off">
+    <h2>Pedir música</h2>
+    <div id="closed" class="msg" hidden>A fila está fechada no momento.</div>
+    <div class="two">
+      <div><label for="fSinger">Seu nome</label><input id="fSinger" maxlength="40" required autocomplete="given-name"></div>
+      <div><label for="fMesa">Mesa</label><input id="fMesa" maxlength="10" inputmode="numeric"></div>
+    </div>
+    <label for="fSong">Música (busque pelo nome, artista ou código)</label>
+    <input id="fSong" maxlength="120" required placeholder="Ex.: Evidências">
+    <ul class="suggest" id="suggest" aria-label="Músicas encontradas"></ul>
+    <label for="fYt">Link do YouTube (opcional, se quiser uma versão específica)</label>
+    <input id="fYt" type="url" placeholder="https://www.youtube.com/watch?v=...">
+    <div id="furaBox" hidden>
+      <label class="check"><input type="checkbox" id="fFura"> <span id="furaLabel">Furar a fila</span></label>
+      <div id="comandaBox" hidden><label for="fComanda">Número da sua comanda</label><input id="fComanda" maxlength="20" inputmode="numeric"></div>
+      <p class="muted">O apresentador confirma e o valor é lançado na sua comanda.</p>
+    </div>
+    <div class="row"><button type="submit" class="go" id="sendBtn">Entrar na fila</button></div>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+
+  <div class="card" id="rankBox" style="margin-top:20px" hidden><h2>Ranking da noite</h2><ol class="q" id="rank"></ol></div>
+
+  <div class="card" style="margin-top:20px"><h2>Fila <span class="tag" id="qCount"></span></h2><ol class="q" id="queue"></ol></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const { sb, $, esc, songLine, errText, loadState, live, needSetup, searchSongs, janela, brl, nota, ranking, deviceId } = K;
+const VOTOS = 'karaoke-meus-votos';
+const getVotes = () => { try { return JSON.parse(localStorage.getItem(VOTOS)) || {}; } catch (e) { return {}; } };
+const MINE = 'karaoke-meus-pedidos', NAME = 'karaoke-meu-nome';
+const params = new URLSearchParams(location.search);
+const mesa = (params.get('mesa') || '').slice(0, 10);
+let state = null, picked = null, wasNext = false;
+
+const getMine = () => { try { return JSON.parse(localStorage.getItem(MINE)) || []; } catch (e) { return []; } };
+const setMine = v => { try { localStorage.setItem(MINE, JSON.stringify(v.slice(-10))); } catch (e) {} };
+
+if (!needSetup($('app'))) {
+  if (mesa) { $('fMesa').value = mesa; $('mesaInfo').textContent = 'Mesa ' + mesa; }
+  try { $('fSinger').value = localStorage.getItem(NAME) || ''; } catch (e) {}
+  refresh(); live(refresh, 'pedido'); setInterval(() => state && render(), 30000);
+}
+
+async function refresh() {
+  try { state = await loadState(); render(); } catch (e) { $('msg').textContent = errText(e); }
+}
+
+function render() {
+  const { cfg, queue, current } = state;
+  $('barName').textContent = cfg.bar; document.title = 'Pedir música · ' + cfg.bar;
+  $('now').textContent = current ? current.singer : 'Palco livre';
+  $('nowSong').textContent = current ? songLine(current) : 'Que tal abrir a noite?';
+  const j = janela(cfg); $('closed').textContent = j.msg; $('closed').hidden = j.ok; $('sendBtn').disabled = !j.ok;
+  $('qCount').textContent = queue.length + (queue.length === 1 ? ' pedido' : ' pedidos');
+
+  // Votação de quem está cantando
+  if (current && cfg.votacao_ativa && getMine().some(m => m.id === current.id)) {
+    $('voteBox').innerHTML = `<div class="card" style="margin-top:20px"><h2>A plateia está votando em você</h2><div class="muted">${current.votos_n ? 'Média ' + nota(current) + ' com ' + current.votos_n + (current.votos_n === 1 ? ' voto' : ' votos') : 'Ainda sem votos'}</div></div>`;
+  } else if (current && cfg.votacao_ativa) {
+    const mine = getVotes()[current.id] || 0;
+    $('voteBox').innerHTML = `<div class="card" style="margin-top:20px"><h2>Dê sua nota para ${esc(current.singer)}</h2>
+      <div class="stars" role="group" aria-label="Nota de 1 a 5">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-vote="${n}" aria-pressed="${n === mine}">${n}★</button>`).join('')}</div>
+      <div class="muted" style="margin-top:8px">${current.votos_n ? 'Média ' + nota(current) + ' com ' + current.votos_n + (current.votos_n === 1 ? ' voto' : ' votos') : 'Seja o primeiro a votar'}${mine ? ' · seu voto: ' + mine + '★ (dá para mudar)' : ''}</div></div>`;
+  } else $('voteBox').innerHTML = '';
+
+  // Fura-fila
+  $('furaBox').hidden = !cfg.fura_ativo;
+  $('furaLabel').textContent = 'Furar a fila por ' + brl(cfg.fura_preco) + ' (na comanda)';
+  $('comandaBox').hidden = !$('fFura').checked;
+
+  // Ranking
+  const rk = cfg.votacao_ativa ? ranking(state.rows, cfg.ranking_min).slice(0, 5) : [];
+  $('rankBox').hidden = !rk.length;
+  $('rank').innerHTML = rk.map((p, i) => `<li><span class="n">${i + 1}</span><div><b>${esc(p.singer)}</b> · ${nota(p)}★ <span class="muted">(${p.votos_n} ${p.votos_n === 1 ? 'voto' : 'votos'})</span><div class="muted">${esc(songLine(p))}</div></div></li>`).join('');
+
+  const mineIds = getMine().map(m => m.id);
+  $('queue').innerHTML = queue.map((q, i) => `<li class="${mineIds.includes(q.id) ? 'me' : ''}"><span class="n">${i + 1}</span><div><b>${esc(q.singer)}</b><div class="muted">${esc(songLine(q))}</div></div></li>`).join('')
+    || '<li class="empty">Ninguém na fila. Seja o primeiro!</li>';
+
+  // Situação dos meus pedidos
+  const all = queue.concat(current ? [current] : [], state.history);
+  const mine = mineIds.map(id => all.find(p => p.id === id)).filter(Boolean).filter(p => p.status === 'fila' || p.status === 'cantando');
+  let isNext = false;
+  $('mineBox').innerHTML = mine.length ? '<div class="card mine" style="margin-top:20px"><div class="muted">Seus pedidos</div>' + mine.map(p => {
+    if (p.status === 'cantando') return `<div class="big">Sua vez! Vá ao palco</div><div>${esc(songLine(p))}</div>`;
+    const pos = queue.findIndex(q => q.id === p.id) + 1;
+    if (pos === 1) isNext = true;
+    const head = pos === 1 ? 'Você é o próximo!' : pos === 2 ? 'Sua vez está chegando' : 'Você é o ' + pos + 'º da fila';
+    const fura = { pendente: 'Fura-fila: esperando o apresentador confirmar', aprovado: 'Fura-fila confirmado: ' + brl(p.fura_valor) + ' na comanda ' + esc(p.comanda), recusado: 'Fura-fila não confirmado; você segue na fila normal' }[p.fura_status];
+    return `<div class="big" style="margin-top:8px">${head}</div><div>${esc(songLine(p))}</div>${fura ? `<div class="muted">${fura}</div>` : ''}`;
+  }).join('') + '</div>' : '';
+  if (isNext && !wasNext) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  wasNext = isNext;
+}
+
+// Busca no catálogo enquanto digita
+let t = null;
+$('fSong').addEventListener('input', () => {
+  picked = null; clearTimeout(t);
+  t = setTimeout(async () => {
+    const list = await searchSongs($('fSong').value);
+    $('suggest').innerHTML = list.map((s, i) => `<li><button type="button" data-i="${i}"><b>${esc(s.code)}</b> ${esc(s.title)} <span class="muted">– ${esc(s.artist)}</span></button></li>`).join('');
+    $('suggest').onclick = e => {
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      picked = list[+b.dataset.i]; $('fSong').value = picked.title; $('suggest').innerHTML = '';
+      if (picked.yt) $('fYt').value = picked.yt;
+    };
+  }, 250);
+});
+
+$('fFura').addEventListener('change', () => { $('comandaBox').hidden = !$('fFura').checked; if ($('fFura').checked) $('fComanda').focus(); });
+
+// Voto
+$('voteBox').addEventListener('click', async e => {
+  const b = e.target.closest('[data-vote]'); if (!b || !state.current) return;
+  const id = state.current.id, n = +b.dataset.vote;
+  const r = await sb.rpc('votar', { p_pedido: id, p_device: deviceId(), p_nota: n });
+  if (r.error) { $('msg').textContent = errText(r.error); return; }
+  const v = getVotes(); v[id] = n; try { localStorage.setItem(VOTOS, JSON.stringify(v)); } catch (e) {}
+  refresh();
+});
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const singer = $('fSinger').value.trim(), title = $('fSong').value.trim();
+  if (!singer || !title) return;
+  const song = picked && picked.title === title ? picked : null;
+  $('sendBtn').disabled = true; $('msg').textContent = 'Enviando…';
+  const r = await sb.rpc('fazer_pedido', {
+    p_singer: singer, p_mesa: $('fMesa').value.trim(), p_title: title,
+    p_artist: song ? song.artist : '', p_code: song ? song.code : '', p_yt: $('fYt').value.trim() || (song ? song.yt : ''),
+    p_fura: !$('furaBox').hidden && $('fFura').checked, p_comanda: $('fComanda').value.trim()
+  });
+  $('sendBtn').disabled = false;
+  if (r.error) { $('msg').textContent = errText(r.error); return; }
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  setMine(getMine().concat([{ id: row.pedido_id }]));
+  try { localStorage.setItem(NAME, singer); } catch (e) {}
+  $('msg').textContent = 'Pronto! Você é o ' + row.posicao + 'º da fila.';
+  $('fSong').value = ''; $('fYt').value = ''; $('fFura').checked = false; picked = null;
+  refresh();
+});
+}
+</script>
+</body>
+</html>

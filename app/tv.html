@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV · Karaokê do Romarinho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+body{min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffd23f66,transparent 60%),var(--bg);cursor:default}
+#tv{min-height:100vh;padding:4vh 5vw;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3vh 4vw;align-content:start}
+.bar{grid-column:1/-1;font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(22px,3vw,44px)}
+.label{font-family:Bungee,sans-serif;color:var(--pink);font-size:clamp(18px,2.4vw,34px)}
+.singer{font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(40px,8vw,120px);line-height:1}
+.song{font-size:clamp(22px,3.4vw,52px);font-weight:800}
+ol{margin:0;padding:0;list-style:none;font-size:clamp(20px,2.6vw,40px)}
+ol li{padding:.3em 0;border-bottom:2px solid var(--line)}
+ol b{color:var(--acc);font-family:Bungee,sans-serif;margin-right:.6em}
+.qr{grid-row:2/4;grid-column:2;background:#fff;color:#2a0610;border-radius:20px;padding:16px;text-align:center;width:clamp(180px,22vw,340px);align-self:start}
+.qr svg{width:100%;height:auto;display:block}
+.qr b{font-size:clamp(16px,1.6vw,24px)}
+.tvtimer{font-family:Bungee,sans-serif;font-size:clamp(20px,2.6vw,40px);color:var(--dim);margin-top:.4em}.tvtimer.over{color:var(--acc)}
+.tvvotes{font-family:Bungee,sans-serif;font-size:clamp(20px,2.6vw,40px);color:var(--acc);margin-top:.3em}
+.rk{font-size:clamp(20px,2.6vw,40px);line-height:1.3;margin-top:.3em}
+.foot{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;font-size:clamp(18px,2.2vw,32px)}
+@media(max-width:700px){#tv{grid-template-columns:minmax(0,1fr)}.qr{grid-row:auto;grid-column:auto}}
+
+/* Vídeo em tela inteira */
+#video{position:fixed;inset:0;background:#000;z-index:10}
+#video[hidden]{display:none}
+#yt,#video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ovl{position:absolute;left:0;right:0;bottom:0;display:flex;gap:2vw;align-items:flex-end;justify-content:space-between;padding:2vh 2.5vw;background:linear-gradient(transparent,#000c 45%);pointer-events:none}
+.ovl[hidden]{display:none}
+.ovl .who{font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(18px,2.4vw,40px);line-height:1.1}
+.ovl .what{font-size:clamp(14px,1.6vw,26px);font-weight:700}
+.ovl .nx{font-size:clamp(14px,1.5vw,24px);color:var(--dim);text-align:right}
+.ovl .mini{background:#fff;border-radius:10px;padding:6px;width:clamp(70px,7vw,120px)}
+.ovl .mini svg{width:100%;height:auto;display:block}
+
+/* Contagem regressiva entre músicas */
+#cd{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 30%,#ffd23f55,transparent 60%),var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2vh;padding:5vw}
+#cd[hidden]{display:none}
+#cd .n{font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(80px,16vw,240px);line-height:1}
+#cd .who{font-family:Bungee,sans-serif;font-size:clamp(36px,6vw,96px);line-height:1.05}
+
+/* Tela de início (o navegador só libera o som depois de um clique) */
+#start{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center;padding:5vw}
+#start[hidden]{display:none}
+#start button{font-size:clamp(20px,3vw,40px);padding:.6em 1.2em}
+</style>
+</head>
+<body>
+<div id="tv">
+  <div class="bar" id="barName">Karaokê do Romarinho</div>
+  <div aria-live="polite"><div class="label" id="lbl">Cantando agora</div><div class="singer" id="singer">…</div><div class="song" id="song"></div><div class="tvvotes" id="votes"></div><div class="tvtimer" id="timer"></div></div>
+  <div class="qr"><div id="qr"></div><b id="qrLbl">Peça sua música aqui</b></div>
+  <div><div class="label">Próximos</div><ol id="next"></ol></div>
+  <div class="foot"><div id="tvMsg"></div><button type="button" id="full">Tela cheia</button></div>
+</div>
+
+<div id="video" hidden>
+  <div id="yt"></div>
+  <div class="ovl" id="ovl">
+    <div><div class="who" id="oWho"></div><div class="what" id="oWhat"></div></div>
+    <div style="display:flex;gap:1.5vw;align-items:flex-end"><div class="nx" id="oNext"></div><div class="mini" id="oQr"></div></div>
+  </div>
+</div>
+
+<div id="cd" hidden><div class="label">Prepare-se</div><div class="who" id="cdWho"></div><div class="song" id="cdSong"></div><div class="n" id="cdN"></div></div>
+
+<div id="start">
+  <div class="bar" style="font-family:Bungee,sans-serif;color:var(--acc);font-size:clamp(28px,5vw,72px)" id="startName">Karaokê do Romarinho</div>
+  <button type="button" class="go" id="startBtn">Começar a noite</button>
+  <p class="muted" style="font-size:clamp(14px,1.6vw,22px);max-width:40em">Um clique aqui libera o som. Depois disso os vídeos começam sozinhos. Coloque a página em tela cheia (tecla F11).</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const { sb, $, esc, songLine, loadState, live, needSetup, qrSvg, pageUrl, janela, dur, nota, ranking, loadPromos, ytId, tvChannel } = K;
+let S = null, promos = [], slide = 0;
+let player = null, ytReady = false, unlocked = false, loadedFor = null, loadedVid = '', lastErr = 0, volume = 100;
+let lastSeq = null, cdTimer = null, chan = null;
+
+if (!needSetup($('tv'))) {
+  const qr = qrSvg(pageUrl('pedido.html'));
+  $('qr').innerHTML = qr; $('oQr').innerHTML = qr;
+  $('start').hidden = false;
+
+  // ---------- dados da fila ----------
+  const refresh = async () => {
+    try {
+      S = await loadState(); promos = await loadPromos(); const { cfg, queue } = S;
+      $('barName').textContent = cfg.bar; $('startName').textContent = cfg.bar; document.title = 'TV · ' + cfg.bar;
+      $('qrLbl').textContent = cfg.votacao_ativa ? 'Vote e peça sua música aqui' : 'Peça sua música aqui';
+      $('next').innerHTML = queue.slice(0, 5).map((q, i) => `<li><b>${i + 1}</b>${esc(q.singer)} <span style="color:var(--dim)">· ${esc(songLine(q))}</span></li>`).join('')
+        || '<li style="color:var(--dim)">Ninguém na fila ainda</li>';
+      showStage(); foot(); tick(); syncVideo();
+    } catch (e) { $('tvMsg').textContent = 'Sem conexão. Tentando de novo…'; }
+  };
+
+  // ---------- palco (sem vídeo): quem canta, ou ranking e promoções ----------
+  function showStage() {
+    const c = S.current, cfg = S.cfg;
+    $('votes').textContent = c && cfg.votacao_ativa && c.votos_n ? '★ ' + nota(c) + ' · ' + c.votos_n + (c.votos_n === 1 ? ' voto' : ' votos') : '';
+    if (c) { $('lbl').textContent = 'Cantando agora'; $('singer').textContent = c.singer; $('song').innerHTML = esc(songLine(c)) + (ytId(c.yt) ? '' : '<div class="muted" style="font-size:.5em">Aguardando o vídeo…</div>'); return; }
+    const rk = cfg.votacao_ativa ? ranking(S.rows, cfg.ranking_min).slice(0, 3) : [];
+    const slides = (rk.length ? [{ l: 'Ranking da noite · 1º lugar', t: rk[0].singer + ' · ' + nota(rk[0]) + '★', h: esc(songLine(rk[0])) + rk.slice(1).map((p, i) => `<div class="rk">${i + 2}º ${esc(p.singer)} · ${nota(p)}★ <span style="color:var(--dim)">${esc(p.title)}</span></div>`).join('') }] : [])
+      .concat(promos.map(p => ({ l: 'Promoção', t: p.titulo, h: esc(p.detalhe) })));
+    if (!slides.length) { $('lbl').textContent = 'Cantando agora'; $('singer').textContent = 'Palco livre'; $('song').textContent = 'Quem vai abrir a noite?'; return; }
+    const sl = slides[slide % slides.length];
+    $('lbl').textContent = sl.l; $('singer').textContent = sl.t; $('song').innerHTML = sl.h;
+  }
+  function foot() {
+    const j = janela(S.cfg);
+    if (!j.ok) { $('tvMsg').textContent = j.msg; return; }
+    const msgs = [S.cfg.tv].concat(promos.map(p => p.titulo + (p.detalhe ? ' · ' + p.detalhe : ''))).filter(Boolean);
+    $('tvMsg').textContent = msgs.length ? msgs[slide % msgs.length] : '';
+  }
+  setInterval(() => { if (!S) return; slide++; showStage(); foot(); overlay(); }, 8000);
+  function tick() {
+    const c = S && S.current, el = $('timer');
+    if (!c || !c.started_at || !S.cfg.mostrar_tempo_tv) { el.textContent = ''; return; }
+    const sec = (Date.now() - new Date(c.started_at)) / 1000, max = S.cfg.tempo_max_min * 60;
+    el.textContent = dur(sec) + (max ? ' de ' + dur(max) : '');
+    el.classList.toggle('over', !!max && sec > max);
+  }
+  setInterval(tick, 1000);
+
+  // ---------- vídeo ----------
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('yt', {
+      width: '100%', height: '100%',
+      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1 },
+      events: {
+        onReady: () => { ytReady = true; syncVideo(); },
+        onStateChange: () => report(),
+        onError: e => { lastErr = e.data; report(); }
+      }
+    });
+  };
+  const tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+
+  // Mostra o vídeo de quem está cantando; troca quando muda a pessoa
+  function syncVideo() {
+    const c = S && S.current, vid = c ? ytId(c.yt) : '';
+    const play = !!(c && vid && ytReady && unlocked);
+    $('video').hidden = !play;
+    if (play) {
+      if (loadedFor !== c.id || loadedVid !== vid) {
+        loadedFor = c.id; loadedVid = vid; lastErr = 0;
+        player.loadVideoById(vid); player.setVolume(volume);
+      }
+    } else if (ytReady && loadedFor) {
+      try { player.stopVideo(); } catch (e) {}
+      loadedFor = null; loadedVid = ''; lastErr = 0;
+    }
+    overlay(); report();
+  }
+  function overlay() {
+    const c = S && S.current;
+    $('ovl').hidden = !(S && S.cfg.fila_sobre_video);
+    if (!c) return;
+    $('oWho').textContent = c.singer + (S.cfg.votacao_ativa && c.votos_n ? '  ★ ' + nota(c) : '');
+    $('oWhat').textContent = songLine(c);
+    const nx = S.queue.slice(0, 2);
+    $('oNext').innerHTML = nx.length ? 'Próximos: ' + nx.map(q => esc(q.singer)).join(', ') : esc(S.cfg.tv || '');
+  }
+
+  // Avisa o painel o que está tocando (a cada 2 s e quando algo muda)
+  function report() {
+    if (!chan) return;
+    let st = -1, t = 0, d = 0, title = '';
+    try { if (ytReady && loadedFor) { st = player.getPlayerState(); t = player.getCurrentTime() || 0; d = player.getDuration() || 0; title = (player.getVideoData() || {}).title || ''; } } catch (e) {}
+    chan.send({ type: 'broadcast', event: 'status', payload: { pedido_id: loadedFor, vid: loadedVid, state: st, t, d, title, err: lastErr, unlocked, at: Date.now() } }).catch?.(() => {});
+  }
+  setInterval(report, 2000);
+
+  // ---------- comandos do painel ----------
+  async function readCmd() {
+    const r = await sb.from('player').select('*').eq('id', 1).single();
+    if (r.error || !r.data) return;
+    const p = r.data;
+    if (lastSeq === null) { lastSeq = p.seq; return; }          // ao abrir, não repete comando antigo
+    if (p.seq === lastSeq) return; lastSeq = p.seq;
+    if (Date.now() - new Date(p.at) > 20000) return;           // comando velho
+    const arg = Number(p.arg);
+    try {
+      if (p.cmd === 'play') player.playVideo();
+      if (p.cmd === 'pause') player.pauseVideo();
+      if (p.cmd === 'restart') { player.seekTo(0, true); player.playVideo(); }
+      if (p.cmd === 'back') player.seekTo(Math.max(0, player.getCurrentTime() - 10), true);
+      if (p.cmd === 'vol') { volume = Math.max(0, Math.min(100, arg)); player.setVolume(volume); }
+    } catch (e) {}
+    if (p.cmd === 'countdown') countdown(arg);
+    if (p.cmd === 'stopcd') countdown(0);
+    report();
+  }
+  function countdown(secs) {
+    clearInterval(cdTimer);
+    if (!secs || !S || !S.queue.length) { $('cd').hidden = true; return; }
+    const nx = S.queue[0]; let n = Math.round(secs);
+    $('cdWho').textContent = nx.singer; $('cdSong').textContent = songLine(nx); $('cdN').textContent = n; $('cd').hidden = false;
+    cdTimer = setInterval(() => { n--; $('cdN').textContent = Math.max(0, n); if (n <= 0) { clearInterval(cdTimer); setTimeout(() => $('cd').hidden = true, 1500); } }, 1000);
+  }
+
+  chan = tvChannel(); chan.subscribe();
+  sb.channel('karaoke-player').on('postgres_changes', { event: '*', schema: 'public', table: 'player' }, readCmd).subscribe();
+  setInterval(readCmd, 5000);
+  readCmd(); refresh(); live(refresh, 'tv');
+
+  $('startBtn').addEventListener('click', () => {
+    unlocked = true; $('start').hidden = true;
+    try { const p = document.documentElement.requestFullscreen(); p && p.catch(() => {}); } catch (e) {}
+    syncVideo();
+  });
+  $('full').addEventListener('click', () => { try { const p = document.documentElement.requestFullscreen(); p && p.catch(() => {}); } catch (e) {} });
+}
+}
+</script>
+</body>
+</html>
