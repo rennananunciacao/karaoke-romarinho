@@ -7,8 +7,8 @@
 // NUNCA coloque aqui a chave "service_role" (secret).
 // =============================================================
 window.KARAOKE = {
-  url: "https://SEU-PROJETO.supabase.co",
-  key: "COLE-AQUI-A-CHAVE-ANON-PUBLIC",
+  url: "https://dpfjdjyixsotqkxptqqw.supabase.co",
+  key: "sb_publishable_1M-rW2mde4c5uLCy4yUo1g_6-JQ-CO2",
 
   // Opcional: chave da YouTube Data API v3, para o painel achar o vídeo
   // de cada pedido sozinho. Sem ela, cole os links dos vídeos à mão.
