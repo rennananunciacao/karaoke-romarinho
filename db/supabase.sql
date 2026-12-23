@@ -329,6 +329,15 @@ $$;
 revoke all on function votar(bigint, text, int) from public;
 grant execute on function votar(bigint, text, int) to anon, authenticated;
 
+-- ---------- Permissões de acesso pela API ----------
+-- Projetos novos do Supabase (desde maio/2026) não liberam as tabelas sozinhos.
+-- O grant diz quais tabelas cada papel alcança; as políticas (RLS) acima dizem quais linhas.
+grant usage on schema public to anon, authenticated;
+grant select on config, musicas, pedidos, promos, player to anon;
+grant select, update on config, player, filtro to authenticated;
+grant select, insert, update, delete on musicas, pedidos, promos to authenticated;
+grant select on votos to authenticated;
+
 -- ---------- Tempo real ----------
 -- Faz o celular, o painel e a TV atualizarem sozinhos.
 do $$

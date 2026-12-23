@@ -75,6 +75,20 @@ await t('votação: um voto por aparelho, pode mudar, fecha depois', async () =>
   await db.exec(`update pedidos set status='cantou', done_at=now()-interval '5 minutes' where id=${id}`);
   assert.match(await erro(db.query(`select * from votar($1,'aparelho3',4)`, [id])), /fechou/);
 });
+await t('permissões: cliente só lê, apresentador altera', async () => {
+  const p = await fresh(null);
+  const como = async (papel, sql) => {
+    await p.exec('set role ' + papel);
+    try { return await erro(p.query(sql)); } finally { await p.exec('reset role'); }
+  };
+  for (const tab of ['config', 'musicas', 'pedidos', 'promos', 'player']) assert.equal(await como('anon', 'select * from ' + tab), '', tab);
+  assert.match(await como('anon', 'select * from filtro'), /permission denied/);
+  assert.match(await como('anon', "update pedidos set status='removido'"), /permission denied/);
+  assert.equal(await como('anon', "select * from fazer_pedido('Ana','1','Evidências')"), '');
+  for (const tab of ['config', 'musicas', 'pedidos', 'promos', 'player', 'filtro', 'votos']) assert.equal(await como('authenticated', 'select * from ' + tab), '', tab);
+  assert.equal(await como('authenticated', "update pedidos set status='cantando'"), '');
+  assert.equal(await como('authenticated', "insert into promos (titulo) values ('Teste')"), '');
+});
 await t('tabelas em tempo real', async () => {
   const pub = (await db.query(`select string_agg(tablename, ',' order by tablename) t from pg_publication_tables where pubname='supabase_realtime'`)).rows[0].t;
   assert.equal(pub, 'config,pedidos,player,promos');
